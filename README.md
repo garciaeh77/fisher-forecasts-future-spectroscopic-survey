@@ -20,6 +20,8 @@ python make_checks.py
 python -m pytest -q
 ```
 
+`docs/pipeline_guide.pdf` explains the whole pipeline line by line, with diagrams and links to the code. Its figures come from `docs/make_pipeline_guide_figures.py`.
+
 Plots are written to `plots/`. `SUMMARY.md` explains the pipeline, the FGPA, and every plot. `REPORT.md` is the meeting note on how this fulfills the task.
 
 An earlier skewer prototype (command-line tool, examples, tests, and figures) is kept unchanged in `prototype/mini_p1d/`. The forecast pipeline uses the versions under `p1d/`.

@@ -1,0 +1,487 @@
+\documentclass[11pt]{article}
+\usepackage[letterpaper,margin=1in]{geometry}
+\usepackage[T1]{fontenc}\usepackage[utf8]{inputenc}\usepackage{lmodern,microtype,amsmath,booktabs,graphicx,xcolor,listings,tikz,enumitem,array,fancyhdr,titlesec,needspace}
+\usepackage[colorlinks,linkcolor=ink,urlcolor=ink]{hyperref}
+\usetikzlibrary{arrows.meta,positioning}\definecolor{acc}{HTML}{C2491D}\definecolor{gr}{HTML}{1D7A5C}
+\definecolor{ink}{HTML}{3C3489}\definecolor{bg}{HTML}{F5F5F3}
+\lstset{language=Python,basicstyle=\ttfamily\small,backgroundcolor=\color{bg},keywordstyle=\color{ink},commentstyle=\color{gray},breaklines=true,columns=fullflexible,keepspaces=true,frame=none,framexleftmargin=5pt,xleftmargin=5pt,aboveskip=7pt,belowskip=7pt,showstringspaces=false,upquote=true}
+\titleformat{\subsection}{\normalfont\large\bfseries\color{ink}}{\thesubsection}{.6em}{}
+\newcommand{\repo}{https://github.com/garciaeh77/fisher-forecasts-future-spectroscopic-survey}
+\newcommand{\src}[3]{\href{\repo/blob/2ad327d47061bde0635d80e9dce0e317537d7447/#1\#L#2-L#3}{\texttt{\detokenize{#1}} L#2--#3}}
+\newcommand{\where}[1]{{\small\color{gray}Code: #1}\par}
+\usepackage{float,placeins}\let\osec\section\makeatletter\renewcommand{\section}{\@ifstar{\osec*}{\FloatBarrier\needspace{12\baselineskip}\osec}}\makeatother
+\let\oss\subsection\renewcommand{\subsection}{\needspace{8\baselineskip}\oss}
+\setlist{itemsep=2pt,topsep=4pt}\setlength{\parindent}{0pt}\setlength{\parskip}{6pt}
+\pagestyle{fancy}\fancyhf{}\fancyhead[L]{\small Lyman-$\alpha$ flux power: pipeline guide}\fancyhead[R]{\small\thepage}\setlength{\headheight}{14pt}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\hm}{h\,\mathrm{Mpc}^{-1}}\newcommand{\Mh}{\mathrm{Mpc}/h}
+\title{\bfseries The Lyman-$\alpha$ flux power pipeline\\[4pt]\large From the matter power spectrum to $P_{1D}$ and $P_F(k,\mu)$, line by line}
+\author{}\date{21 December 2026}\hypersetup{pdftitle={The Lyman-alpha flux power pipeline}}
+\begin{document}\maketitle\thispagestyle{fancy}\vspace{-1em}
+Repository: \href{\repo}{\code{fisher-forecasts-future-spectroscopic-survey}}. Every ``Code'' line links to the exact lines on GitHub at commit \code{2ad327d}. Excerpts are lightly abridged: input checks are left out. Numbers marked ``rerun'' were computed with the repository's functions for this guide.
+
+\section*{Summary}
+One matter power spectrum feeds three ways of predicting how Lyman-$\alpha$ absorption fluctuates:
+\begin{itemize}
+\item \textbf{Path A, analytic.} A formula. Fast, smooth and noise-free, but its amplitude is set by a fixed bias.
+\item \textbf{Path B, 1D lines.} Random sightlines turned into absorption. Gives $P_{1D}$ only, with no velocities.
+\item \textbf{Path C, 3D cube.} The same recipe in a volume. Adds velocities and gives $P_{1D}$ and $P_F(k,\mu)$ together.
+\end{itemize}
+\textbf{Main concern:} paths A and C disagree by about a factor of 3 on how $P_{1D}$ responds to $A_s$. A Fisher forecast is built on that response (Section~\ref{fix}).
+\begin{figure}[h]\centering
+\begin{tikzpicture}[b/.style={draw=#1,fill=#1!8,rounded corners=2pt,align=center,font=\footnotesize,minimum height=1.25cm,text width=3.35cm},b/.default=gray,a/.style={-{Stealth},gray!70!black}]
+\node[b] (in) at (0,0) {\textbf{Matter power $P(k)$}\\ \texttt{eisenstein\_hu.py}\\ \texttt{matter\_table.py}};
+\node[b] (sh) at (0,-2) {\textbf{Optional changes}\\ \texttt{jeans.py}\\ \texttt{abgd.py}};
+\node[b=ink] (A) at (5.3,1.1) {\textbf{A. Kaiser formula}\\ \texttt{flux.py}\\ bias $b_F,\beta_F$};
+\node[b=gr] (B) at (5.3,-1) {\textbf{B. 1D lines}\\ \texttt{fgpa\_field.py}\\ \texttt{skewers.py}};
+\node[b=acc] (C) at (5.3,-3.1) {\textbf{C. 3D cube}\\ \texttt{box3d.py}\\ velocities, thermal blur};
+\node[b] (P1) at (10.6,0) {\textbf{$P_{1D}(k_\parallel)$}\\ what one spectrum\\ measures};
+\node[b] (P3) at (10.6,-3.1) {\textbf{$P_F(k,\mu)$}\\ needs many\\ neighbouring lines};
+\draw[a](in)--(sh);\draw[a](in.east)--(A.west);\draw[a](in.east)--(B.west);\draw[a](sh.east)--(C.west);\draw[a](sh.east)--(B.west);
+\draw[a](A.east)--(P1.west);\draw[a](B.east)--(P1.west);\draw[a](C.east)--(P1.south west);\draw[a](C.east)--(P3.west);
+\end{tikzpicture}\caption{The whole pipeline. All files are in \texttt{p1d/}. The optional changes can be applied before any path.}\end{figure}
+\setcounter{tocdepth}{1}\tableofcontents
+
+\section{Background}
+A quasar is like a flashlight behind fog. Hydrogen along the line of sight absorbs some of its light, so the spectrum records how dense the gas is along that line.
+\begin{itemize}
+\item \textbf{Density contrast $\delta$:} how far the density is from average. $0$ is average, $1$ is twice the average, $-1$ is empty.
+\item \textbf{Fourier modes:} any wiggly line is a sum of waves. Large wavenumber $k$ means small scales.
+\item \textbf{Power spectrum $P(k)$:} how strong the waves are at each $k$.
+\item \textbf{Optical depth $\tau$ and flux $F$:} $\tau$ is how much the gas absorbs, and $F=e^{-\tau}$ is the fraction of light that gets through.
+\item \textbf{Direction $\mu=k_\parallel/k$:} 1 for a wave along the sightline, 0 for a wave across it.
+\end{itemize}
+The default cosmology is $\Omega_m=0.31$, $\Omega_b=0.049$, $h=0.67$, $n_s=0.965$, $A_s=2.1\times10^{-9}$, and examples are at $z=3$.
+
+\section{Shared input: the matter power spectrum}
+\subsection{Build $P(k)$ from cosmology}
+\where{\src{p1d/eisenstein_hu.py}{107}{121}}
+\begin{lstlisting}
+k_mpc = k_h * h
+t = transfer(k_mpc, omega_m, omega_b, h)
+h0 = 100.0 * h / C_KM_S
+d = growth(z, omega_m, h)
+shape = (k_mpc / K_PIVOT_MPC) ** (ns - 1.0) * k_mpc * t**2
+p_mpc = (8.0 * np.pi**2 / 25.0) * As / (omega_m**2 * h0**4) * shape * d**2
+return p_mpc * h**3
+\end{lstlisting}
+\[P(k,z)=\frac{8\pi^2}{25}\frac{A_s}{\Omega_m^2H_0^4}\left(\frac{k}{k_p}\right)^{n_s-1}k\,T^2(k)\,D^2(z)\]
+\begin{itemize}
+\item \textbf{$A_s$} sets the overall strength of the initial fluctuations, and \textbf{$n_s$} tilts them between large and small scales. The pivot $k_p=0.05\,\mathrm{Mpc}^{-1}$ is where the tilt has no effect.
+\item \code{transfer} is the Eisenstein--Hu fitting formula $T(k)$ (\src{p1d/eisenstein_hu.py}{15}{76}). It describes how radiation and baryons reshaped the fluctuations early on.
+\item \code{growth} is $D(z)$, how much structure has grown by redshift $z$ (\src{p1d/eisenstein_hu.py}{84}{104}).
+\item The first line converts $k$ from $\hm$ to $\mathrm{Mpc}^{-1}$, and \code{h**3} converts the answer to $(\Mh)^3$.
+\end{itemize}
+\subsection{Store it as a table and rescale}
+\where{\src{p1d/matter_table.py}{56}{99}}
+\begin{lstlisting}
+pk_fid = np.exp(self._log_interpolator(np.log(k)))
+amplitude = As_eval / self.As_fid
+tilt = (k / self.kpivot_hmpc) ** (ns_eval - self.ns_fid)
+return pk_fid * amplitude * tilt * growth_ratio**2
+\end{lstlisting}
+The spectrum is computed once and interpolated in log space. Changing $A_s$, $n_s$ or redshift only multiplies the stored values, so it is cheap. A table from CAMB or CLASS can be loaded instead with \code{load_power_table}. A request outside the stored range raises an error.
+\subsection{Optional changes}
+\where{\src{p1d/jeans.py}{18}{38}, \src{p1d/abgd.py}{23}{50}}
+\begin{itemize}
+\item \textbf{Jeans smoothing}, \code{with_jeans}: multiplies $P(k)$ by $e^{-2x_J^2k^2}$. Gas pressure resists collapse on small scales, and $x_J=0.1\,\Mh$ is the usual choice here.
+\item \textbf{Shape changes}, \code{shape_factor}: multiplies $P(k)$ by $\exp(\alpha L+\beta L^2+\gamma L^3+\delta L^4)$ with $L=\ln k$ relative to $1\,\hm$. This tests how well a survey could see an unusual shape. These letters are unrelated to the gas parameters $\beta$ and $\gamma$ used later.
+\end{itemize}
+
+\section{Path A: the analytic method}
+This path never makes a sightline. It assumes that, on large scales, fluctuations in flux are simply proportional to fluctuations in matter. The entry point is \code{p1d_skm}.
+\subsection{Matter power to flux power}
+\where{\src{p1d/flux.py}{10}{16}}
+\begin{lstlisting}
+p_m = linear_matter_power(k_hmpc, z, ns, As, omega_m, omega_b, h)
+return b_f**2 * (1.0 + beta_f * mu**2) ** 2 * p_m
+\end{lstlisting}
+\[P_F(k,\mu)=b_F^2\,(1+\beta_F\mu^2)^2\,P(k),\qquad b_F=-0.14,\quad \beta_F=1.4\]
+\begin{itemize}
+\item \textbf{$b_F$}, the bias, says how strongly flux follows matter. It is negative because more matter means less light. Power depends on its square.
+\item \textbf{$(1+\beta_F\mu^2)^2$}, the Kaiser factor, comes from velocities. Gas falling toward dense regions makes structures look squashed along the sightline, which boosts waves with $\mu$ near 1. At $\mu=1$ the boost is $2.4^2=5.76$.
+\item Both numbers are inputs, rounded from early DESI measurements, and are held fixed at every redshift.
+\end{itemize}
+\subsection{From 3D to 1D}
+\where{\src{p1d/flux.py}{19}{54}}
+A spectrum is a single line, so it only sees the wavenumber along that line, $k_\parallel$. A short wave crossed at a slant looks long (Figure~\ref{proj}). Every 3D wave with $k\ge k_\parallel$ therefore contributes, and all of them must be added:
+\[P_{1D}(k_\parallel)=\int_{k_\parallel}^{k_{\max}}\frac{k\,dk}{2\pi}\,P_F\!\left(k,\mu=\frac{k_\parallel}{k}\right).\]
+\begin{figure}[ht]\centering\begin{tikzpicture}[scale=.95]
+\begin{scope}\clip (0,0) rectangle (5.6,2.6);\foreach \i in {-6,...,14}{\draw[ink!50,line width=1.4pt] (\i*.7,-.2)--++(60:3.6);}\end{scope}
+\draw[gray] (0,0) rectangle (5.6,2.6);\draw[acc,very thick,-{Stealth}] (0,1.3)--(5.6,1.3);
+\node[font=\footnotesize,below] at (2.8,-.05) {A 3D wave (purple crests), sightline (orange)};
+\begin{scope}[shift={(8.6,0)}]\draw[-{Stealth},gray] (-.3,0)--(4.2,0) node[below,font=\footnotesize]{$k_\perp$};\draw[-{Stealth},gray] (0,-.2)--(0,2.8) node[left,font=\footnotesize]{$k_\parallel$};
+\draw[acc,very thick] (0,1.1)--(4,1.1);\draw[-{Stealth},ink,thick] (0,0)--(0,1.07);\draw[-{Stealth},ink,thick] (0,0)--(1.5,1.08);\draw[-{Stealth},ink,thick] (0,0)--(3.4,1.08);
+\node[font=\footnotesize,ink] at (.52,1.42) {$\mu=1$};\node[font=\footnotesize,ink] at (3.3,1.4) {small $\mu$};
+\node[font=\footnotesize,below] at (1.9,-.35) {All arrows share one $k_\parallel$ and are summed};\end{scope}
+\end{tikzpicture}\caption{Why 3D power must be projected. Left: the crest spacing along the sightline is larger than the true wavelength. Right: every 3D wave ending on the orange line looks the same to one spectrum.}\label{proj}\end{figure}
+\begin{lstlisting}
+log_k = np.linspace(np.log(kpar.min()), np.log(k_max), n_k)
+k = np.exp(log_k)
+for i, kp in enumerate(kpar):
+    use = k >= kp
+    kk = k[use]
+    mu = kp / kk
+    p3 = b_f**2 * (1.0 + beta_f * mu**2) ** 2 * p_m[use]
+    out[i] = np.trapezoid(kk * p3, kk) / (2.0 * np.pi)
+\end{lstlisting}
+\begin{itemize}
+\item The first two lines make 800 log-spaced values of $k$, up to $k_{\max}=30\,\hm$.
+\item The loop handles one output $k_\parallel$ at a time. \code{use} keeps only waves with $k\ge k_\parallel$.
+\item \code{mu} is fixed once $k$ and $k_\parallel$ are known, so there is one integral, not two.
+\item \code{np.trapezoid} adds up the area under $k\,P_F$.
+\end{itemize}
+\subsection{Convert to the units of a spectrum}
+\where{\src{p1d/flux.py}{57}{83}}
+\begin{lstlisting}
+return hubble_kms(z, omega_m, h) / (1.0 + z) / h      # velocity_per_mpch
+# p1d_skm:
+k_h = k_skm_to_hmpc(k_skm, z, omega_m, h)
+p_h = flux_power_1d(k_h, z, ns, As, ...)
+return p1d_h_to_kms(p_h, z, omega_m, h)
+\end{lstlisting}
+A spectrum measures velocity, not distance. At $z=3$, $1\,\Mh$ equals 113 km/s. \code{p1d_skm} takes $k_\parallel$ in s/km, converts to $\hm$, computes, and converts the power back to km/s.
+\subsection{Strengths and limits}
+\begin{itemize}
+\item \textbf{Good for derivatives:} there is no random noise, so small parameter changes give clean responses.
+\item \textbf{Only valid on large scales,} yet the integral reaches small ones. Without Jeans smoothing, 18\% of $P_{1D}$ at $k_\parallel=0.02$ s/km comes from $k>10\,\hm$ (rerun, integrating to $100\,\hm$).
+\item \textbf{The amplitude is assumed,} through $b_F$, not predicted.
+\end{itemize}
+\subsection{A published nonlinear formula for comparison}
+\where{\src{p1d/arinyo.py}{44}{63}}
+\code{arinyo.flux_power} multiplies a Kaiser formula by a correction $D_1(k,\mu)$ fitted to hydrodynamic simulations by Arinyo-i-Prats et al.\ (2015). It adds nonlinear growth, small-scale velocities and gas pressure, with the published $z=3$ numbers. It is used only as a reference curve for the cube.
+
+\section{The random-field recipe}
+Paths B and C share one idea, shown in Figure~\ref{waves}. The chain is
+\[P(k)\;\to\;\delta_G\;\to\;\Delta\;\to\;\tau=A\,\Delta^{\beta}\;\to\;F=e^{-\tau}\;\to\;\text{power spectrum of }F.\]
+\begin{figure}[ht]\centering\includegraphics[width=.95\textwidth]{guide_figures/waves.pdf}\caption{Illustration with four waves. Waves with the right strengths and random phases (1) add up to a Gaussian field (2). It can drop below $-1$ (dashed), which would be negative density, so an exponential map makes it positive (3).}\label{waves}\end{figure}
+
+\section{Path B: the 1D sightlines}
+Everything runs inside \code{run_fgpa_skewers} (\src{p1d/fgpa_field.py}{120}{174}). The defaults are 256 lines, each $200\,\Mh$ long with 1{,}024 pixels.
+\subsection{List the waves that fit on the line}
+\where{\src{p1d/skewers.py}{9}{14}}
+\begin{lstlisting}
+k_modes = rfft_modes(config.length_mpch, config.n_pixels)
+# inside rfft_modes:
+dx = length_mpch / n_pixels
+return 2.0 * np.pi * np.fft.rfftfreq(n_pixels, d=dx)
+\end{lstlisting}
+\begin{itemize}
+\item \code{dx} is the pixel size: $200/1024=0.195\,\Mh$.
+\item The line wraps around, so only whole numbers of waves fit: $k_j=2\pi j/L$.
+\item The longest wave spans the line ($k=0.031\,\hm$). The shortest spans two pixels ($k=16.1\,\hm$) and is called the \emph{Nyquist} mode.
+\item \code{rfft} means ``real FFT''. For real numbers, negative $k$ repeats positive $k$, so 513 modes are enough.
+\end{itemize}
+\subsection{Get the 3D matter power}
+\where{\src{p1d/fgpa_field.py}{133}{134}, \src{p1d/matter_table.py}{56}{81}}
+\begin{lstlisting}
+q_grid = np.geomspace(matter_power.kmin, matter_power.kmax, 8192)
+pk3d = matter_power(q_grid, As=config.As, ns=config.ns,
+                    growth_ratio=config.growth_ratio)
+\end{lstlisting}
+\code{geomspace} makes 8{,}192 log-spaced wavenumbers. \code{matter_power(...)} looks up $P(k)$ in a stored table and rescales it for the chosen $A_s$ and $n_s$.
+\subsection{Turn 3D power into 1D power}
+\where{\src{p1d/projection.py}{9}{27}}
+\begin{lstlisting}
+p1d_target = np.zeros_like(k_modes)
+p1d_target[nonzero] = project_p1d(k_modes[nonzero], q_grid, pk3d)
+\end{lstlisting}
+A sightline crosses 3D waves at an angle. A short wave crossed at a slant looks long along the line, so every 3D wave with $q\ge k_\parallel$ contributes:
+\[P_{1D}(k_\parallel)=\int\!\frac{d^2k_\perp}{(2\pi)^2}\,P(q)=\frac{1}{2\pi}\int_{k_\parallel}^{q_{\max}} q\,P(q)\,dq,\qquad q^2=k_\parallel^2+k_\perp^2 .\]
+\begin{lstlisting}
+integrand = q * pk
+reverse_integral = cumulative_trapezoid(integrand[::-1], q[::-1], initial=0.0)
+tail_integral = -reverse_integral[::-1]
+return np.interp(kp, q, tail_integral) / (2.0 * np.pi)
+\end{lstlisting}
+\begin{itemize}
+\item \code{[::-1]} reverses the arrays, so the sum runs from the largest $q$ downward. One pass gives the integral for every starting point.
+\item Integrating backwards gives a negative sign, which the minus removes.
+\item \code{np.interp} reads off the values at the line's own $k$ modes.
+\end{itemize}
+\subsection{Draw the random lines}
+\where{\src{p1d/skewers.py}{17}{40}}
+\begin{lstlisting}
+rng = np.random.default_rng(seed)
+fourier = np.zeros((n_skewers, n_modes), dtype=np.complex128)
+variance_complex = n_pixels**2 * p1d / length_mpch
+sigma_component = np.sqrt(0.5 * variance_complex)
+\end{lstlisting}
+\begin{itemize}
+\item The seed makes the run repeatable.
+\item The table has one row per sightline and one column per wave. Each complex number stores a wave's strength and its phase (where its peaks sit).
+\item The final measurement computes $P=(L/N^2)\,|\tilde\delta|^2$. Solving for the wave gives $|\tilde\delta|^2=N^2P/L$, which is \code{variance_complex}. The factor 0.5 splits it equally between real and imaginary parts.
+\end{itemize}
+\begin{lstlisting}
+fourier[:, 1:] = sigma_component[1:] * (
+    rng.normal(size=...) + 1j * rng.normal(size=...))
+fourier[:, 0] = 0.0
+fourier[:, -1] = np.sqrt(variance_complex[-1]) * rng.normal(size=n_skewers)
+return np.fft.irfft(fourier, n=n_pixels, axis=-1)
+\end{lstlisting}
+\begin{enumerate}
+\item The first line gives each wave a random strength and phase of the right typical size.
+\item The $k=0$ wave is the average, so setting it to 0 makes each line average to $\delta=0$.
+\item The Nyquist wave must be real, so it takes the full variance.
+\item \code{irfft} adds up the waves. The result has shape (256, 1024).
+\end{enumerate}
+\subsection{Make the density positive}
+\where{\src{p1d/fgpa_field.py}{22}{26}}
+\begin{lstlisting}
+variance = float(np.var(delta))
+return np.exp(delta - 0.5 * variance)
+\end{lstlisting}
+A Gaussian $\delta$ can go below $-1$, meaning negative density. An exponential is always positive, and subtracting half the variance keeps the average density $\Delta$ near 1. It also gives the right look: many mildly empty regions and a few very dense peaks.
+\subsection{Density to absorption}
+\where{\src{p1d/fgpa_field.py}{29}{39}}
+\begin{lstlisting}
+return density ** fgpa_exponent(gamma)   # 2 - 0.7*(gamma - 1) = 1.65
+\end{lstlisting}
+\begin{itemize}
+\item \textbf{The 2:} a neutral atom forms when a proton meets an electron, so the rate goes as density squared.
+\item \textbf{The $-0.7(\gamma-1)$:} denser gas is hotter, $T\propto\Delta^{\gamma-1}$, and hot gas recombines less easily, $\alpha\propto T^{-0.7}$.
+\end{itemize}
+\subsection{Shift and blur}
+\where{\src{p1d/fgpa_field.py}{65}{70}}
+\code{prepare_tau_unit} can do both, but the 1D defaults turn them off. A gas cell's velocity depends on matter all around it in 3D, which a single line does not contain.
+\subsection{Find the amplitude $A$}
+\where{\src{p1d/fgpa_field.py}{73}{84}}
+\begin{lstlisting}
+def residual(log_a):
+    return float(np.mean(np.exp(-np.exp(log_a) * tau)) - target_mean_flux)
+return float(np.exp(brentq(residual, -30.0, 30.0)))
+\end{lstlisting}
+$A$ bundles what the model does not predict, such as the ultraviolet background and the gas temperature. \code{residual} asks how far the mean flux is from the target for a given $A$. \code{brentq} narrows the range until the answer is zero. Searching in $\ln A$ keeps $A$ positive.
+\subsection{Flux and its contrast}
+\where{\src{p1d/fgpa_field.py}{87}{98}}
+\begin{lstlisting}
+flux = np.exp(-normalization * tau_unit)
+delta_flux = flux / mean_flux - 1.0
+\end{lstlisting}
+The contrast measures fluctuations around the mean flux, which is averaged over all lines together.
+\subsection{Measure $P_{1D}$}
+\where{\src{p1d/skewers.py}{50}{58}, \src{p1d/flux.py}{57}{74}}
+\begin{lstlisting}
+modes = np.fft.rfft(values, axis=-1)
+return (dx**2 / length_mpch) * np.mean(np.abs(modes) ** 2, axis=0)
+\end{lstlisting}
+\begin{itemize}
+\item \code{rfft(axis=-1)} splits each line back into waves, and \code{np.abs(...)**2} gives each wave's strength.
+\item \code{np.mean(axis=0)} averages over the 256 lines, which reduces the noise.
+\item \code{dx**2 / L} gives units of $\Mh$. \code{p1d_h_to_kms} then multiplies by $H(z)/[(1+z)h]=113$ km/s per $\Mh$ at $z=3$.
+\end{itemize}
+
+
+\section{Path C: the 3D cube}
+Everything runs inside \code{run_cube} (\src{make_full_physics_plots.py}{52}{146}). The cube is $40\,\Mh$ wide with $128^3$ cells of $0.31\,\Mh$ (35 km/s).
+\begin{center}\begin{tikzpicture}[scale=.95]
+\draw[gray] (0,0) rectangle (2.4,2.4);\draw[gray] (0,2.4)--(1,3.1)--(3.4,3.1)--(2.4,2.4) (3.4,3.1)--(3.4,.7)--(2.4,0);
+\draw[gray,dashed] (0,0)--(1,.7)--(3.4,.7) (1,.7)--(1,3.1);
+\draw[orange!80!red,line width=2.2pt] (1.3,1.1)--(2.3,1.8);
+\node[right,align=left,font=\small] at (4,1.55) {Orange: one sightline, the 128 cells \texttt{[i, j, :]}\\[2pt] $128\times128=16{,}384$ sightlines in total\\[2pt] Opposite faces connect (periodic)};
+\end{tikzpicture}\end{center}
+The 1D lines are strangers to each other. In a cube, neighbouring lines pass through the same structures, so velocities can be computed. The model volume is a cube, not a sphere.
+\subsection{Set up the 3D waves}
+\where{\src{p1d/box3d.py}{33}{40}}
+\begin{lstlisting}
+k1d = 2.0 * np.pi * np.fft.fftfreq(n, d=length / n)
+kx, ky, kz = np.meshgrid(k1d, k1d, k1d, indexing="ij")
+k = np.sqrt(kx**2 + ky**2 + kz**2)
+mu[nonzero] = np.abs(kz[nonzero]) / k[nonzero]
+\end{lstlisting}
+Each wave now has a direction, so it needs three numbers. \code{k} is its total wavenumber. \code{mu} gives its angle to the sightline: 1 is along it, 0 is across it. The last array axis, $z$, is the line of sight.
+\subsection{Give every wave its strength}
+\where{\src{p1d/box3d.py}{62}{69}}
+\begin{lstlisting}
+pk[nonzero] = power(k[nonzero])
+sigma = np.sqrt(0.5 * n**6 * pk / length**3)
+\end{lstlisting}
+This is the 1D formula with $N\to N^3$ and $L\to L^3$. No projection is needed, because the field really is 3D. The input power already includes the Jeans factor $e^{-2x_J^2k^2}$, which removes small-scale structure the way gas pressure does.
+\subsection{Draw the waves, keeping the field real}
+\where{\src{p1d/box3d.py}{43}{98}}
+\begin{lstlisting}
+independent = linear < linear_neg
+self_conjugate = linear == linear_neg
+\end{lstlisting}
+For $\delta$ to be real, the wave at $-\mathbf k$ must be the complex conjugate of the wave at $+\mathbf k$. The code numbers every cell and picks one from each $\pm$ pair. A few waves are their own partner.
+\begin{lstlisting}
+phase = np.exp(1j * rng.uniform(0.0, 2.0 * np.pi, size=n_ind))
+fk[independent] = phase * sigma[independent] * np.sqrt(2.0)
+signs = rng.choice(np.array([-1.0, 1.0]), size=...)
+fk[self_conjugate] = signs * sigma[self_conjugate] * np.sqrt(2.0)
+partner = np.conj(fk[np.ix_(neg, neg, neg)])
+fk = fk + np.where(linear > linear_neg, partner, 0.0)
+delta = np.fft.ifftn(fk).real
+\end{lstlisting}
+\begin{itemize}
+\item With \code{exact_amplitude=True}, only the phase is random and every wave has exactly its rms strength. This removes one source of noise. The $\sqrt2$ undoes the 0.5 in \code{sigma}.
+\item Self-partner waves must be real, so they get a random sign.
+\item \code{partner} fills in the other half of each pair, and \code{ifftn} adds up all the waves into the cube.
+\end{itemize}
+\subsection{Density and absorption}
+\where{\src{p1d/box3d.py}{185}{186}}
+\begin{lstlisting}
+density = lognormal_density(box["delta"])
+tau_unit = optical_depth_unit(density, gamma)
+\end{lstlisting}
+These are the 1D functions applied to every cell. With this cube's variance (1.38) and $A=0.91$, before the shift and blur:
+\begin{center}\begin{tabular}{rrrr}\toprule $\delta_G$ & $\Delta$ & $\tau$ & $F$\\\midrule $-2$&0.07&0.01&0.99\\ $0$&0.50&0.29&0.75\\ $+2$&3.7&7.9&0.0004\\\bottomrule\end{tabular}\end{center}
+Empty regions are nearly transparent, and dense ones are black.
+\subsection{Compute the velocity shift}
+\where{\src{p1d/box3d.py}{136}{152}, \src{p1d/box3d.py}{22}{30}}
+\begin{lstlisting}
+factor[nonzero] = box["kz"][nonzero] / k[nonzero] ** 2
+disp_k = 1j * float(f) * factor * box["fourier"]
+disp_k[:, :, n // 2] = 0.0
+return np.fft.ifftn(disp_k).real
+\end{lstlisting}
+Gas falls toward dense regions, and its motion Doppler-shifts the absorption, so it appears in the wrong place. In linear theory the shift is
+\[\psi_\parallel(\mathbf k)=i f\,\frac{k_\parallel}{k^2}\,\delta_G(\mathbf k).\]
+\begin{itemize}
+\item $1/k^2$ turns density into gravitational potential, and $ik_\parallel$ is a derivative along the sightline. Together they give the infall.
+\item $f=0.98$ is how fast structure is growing at $z=3$.
+\item The third line drops the Nyquist waves, which cannot represent this kind of derivative.
+\end{itemize}
+The typical shift is $0.98\,\Mh$, or 111 km/s: about 3 cells.
+\subsection{Move the absorption}
+\where{\src{p1d/box3d.py}{155}{174}}
+\begin{lstlisting}
+destination = (base + shifts) % n
+left = np.floor(destination).astype(np.int64)
+fraction = destination - left
+right = (left + 1) % n
+np.add.at(output, (rows, left_f), flat * (1.0 - fraction_f))
+np.add.at(output, (rows, right_f), flat * fraction_f)
+\end{lstlisting}
+
+\begin{center}\begin{tikzpicture}[scale=1]
+\foreach \i/\n in {0/10,1/11,2/12,3/13,4/14}{\draw[gray] (\i*1.5,0) rectangle ++(1.5,.6);\node[font=\footnotesize] at (\i*1.5+.75,-.22){cell \n};}
+\fill[acc!80] (0,0) rectangle ++(1.5,.6);\fill[acc!65] (4.5,0) rectangle ++(1.5,.6);\fill[acc!15] (6,0) rectangle ++(1.5,.6);
+\node[font=\footnotesize,white] at (.75,.3){all of $\tau$};\node[font=\footnotesize] at (5.25,.3){86\%};\node[font=\footnotesize] at (6.75,.3){14\%};
+\draw[-{Stealth},thick] (.75,.7) to[bend left=22] node[above,font=\footnotesize]{shift of 3.14 cells} (5.46,.7);
+\end{tikzpicture}\end{center}
+\begin{itemize}
+\item \textbf{Example:} cell 10 with a shift of 3.14 cells lands at 13.14, so 86\% of its $\tau$ goes to cell 13 and 14\% to cell 14.
+\item \texttt{\% n} wraps around the box edge.
+\item \code{np.add.at} is used because several cells can land in the same place and all must be added. Ordinary \code{output[i] += x} would keep only one.
+\item The code moves $\tau$ and not $F$ because absorption from overlapping gas adds up in $\tau$.
+\end{itemize}
+\subsection{Blur for temperature}
+\where{\src{p1d/box3d.py}{190}{192}, \src{p1d/skewers.py}{43}{47}}
+\begin{lstlisting}
+sigma_pixels = float(thermal_sigma_mpch) / (length / n)
+tau_unit = smooth_periodic(tau_unit, sigma_pixels)
+\end{lstlisting}
+Atoms in warm gas move randomly, which widens each absorption line. The 10 km/s blur is only 0.28 of a cell, so at this resolution it has almost no effect (Section~\ref{los}).
+\subsection{Amplitude and flux}
+\where{\src{p1d/box3d.py}{193}{204}}
+This is the same as in 1D, but $A$ is solved once for the whole cube, with a target mean flux of 0.696. It comes last because the shift and blur change the mean flux. Figure~\ref{stages} shows one real sightline at each stage.
+\begin{figure}[htb]\centering\includegraphics[width=.76\textwidth]{guide_figures/stages.pdf}
+\caption{One sightline from the default cube (rerun, seed 7, column [40, 70]). From top to bottom: the Gaussian field, the positive density, the line-of-sight shift, and the transmitted flux before and after the shift and blur.}\label{stages}\end{figure}
+\subsection{Read out the sightlines}
+\where{\src{make_full_physics_plots.py}{88}{90}}
+\begin{lstlisting}
+p1d_h = measure_p1d(contrast.reshape(-1, n), length)
+\end{lstlisting}
+\code{contrast} has shape (128, 128, 128), and the last axis is the line of sight. \code{reshape(-1, n)} lists every column as a row, giving (16384, 128). Nothing is interpolated: \textbf{a sightline is just one column of cells.}
+\subsection{Measure the 3D power}
+\where{\src{p1d/box3d.py}{101}{126}}
+\begin{lstlisting}
+fk = np.fft.fftn(delta)
+return (length**3 / n**6) * np.abs(fk) ** 2
+\end{lstlisting}
+\needspace{9\baselineskip}This gives one noisy number per wave. \code{bin_power} then groups waves with similar $k$ and $\mu$:
+\begin{lstlisting}
+k_index = np.digitize(k[use], k_edges) - 1
+mu_index = np.digitize(mu[use], mu_edges) - 1
+sums = np.bincount(flat, weights=power[use][inside], minlength=n_k * n_mu)
+mean[filled] = sums[filled] / counts[filled]
+\end{lstlisting}
+\code{digitize} finds each wave's bin, \code{bincount} adds up the power in it, and dividing by the count gives the average. Keeping $\mu$ separate matters because velocities act only along the sightline. That makes the power depend on direction, which 1D lines cannot show.
+
+
+\section{Do the three paths agree?}
+\begin{figure}[H]\centering\includegraphics[width=.68\textwidth]{guide_figures/compare.pdf}\caption{$P_{1D}$ from the three paths at $z=3$ with the same Jeans-smoothed matter power (rerun). Paths B and C use a mean flux of 0.696.}\label{cmp}\end{figure}
+\begin{itemize}
+\item \textbf{B and C agree without velocities,} to 3\% at 0.005 s/km and 6\% at 0.02 s/km. They draw their random fields with separate code (the density and flux steps are shared), so this is a useful cross-check.
+\item \textbf{Velocities} raise the cube's $P_{1D}$ by about 30\% at 0.02 s/km.
+\item \textbf{Path A is about 3--4 times lower.} Its amplitude comes from the measured $b_F$, while B and C are set by the mean flux.
+\end{itemize}
+
+\section{Recommended fixes}\label{fix}
+All tests are reruns at $z=3$.
+\subsection{Decide which model gives the derivatives}
+\begin{center}\begin{tabular}{lcc}\toprule Response of $P_{1D}$ & Kaiser (fixed $b_F$) & Cube (fixed mean flux)\\\midrule $d\ln P/d\ln A_s$ & 1.0 & 0.30--0.41\\ $d\ln P/dn_s$ & 2.2--4.1 & 0.2--2.0\\\bottomrule\end{tabular}\end{center}
+{\small Jeans smoothing on; average of six cubes; ranges cover $k_\parallel=0.001$--$0.05$ s/km.}
+\begin{itemize}
+\item In the cube, $A$ is re-solved to keep the mean flux fixed, which absorbs much of the $A_s$ signal. Kaiser keeps $b_F$ fixed, so none is absorbed.
+\item Using Kaiser with fixed $b_F$ could make the $A_s$ error bar about 3 times too small.
+\item \textbf{Fix:} take derivatives from the cube or from simulations. If Kaiser is kept, marginalize over $b_F$ and $\beta_F$. $P_{1D}$ alone then cannot separate $A_s$ from $b_F$, so priors or $P_F(k,\mu)$ are needed.
+\end{itemize}
+\subsection{Refine the line of sight}\label{los}
+With 35 km/s cells, the 10 km/s blur changes $P_{1D}$ by only 2--4\% even at the smallest scales, because it is narrower than a cell. Finer cells are needed (Figure~\ref{conv}, right):
+\begin{itemize}
+\item \textbf{Velocities off:} 256 line-of-sight cells already match 512.
+\item \textbf{Velocities on:} 256 and 512 agree to a few percent up to about 0.02 s/km, but differ by 8\% at 0.05 and 20\% at 0.08 s/km. The likely cause is the shift step, which spreads each cell over two neighbours. Small scales should not be used until this converges.
+\end{itemize}
+The branch that accompanies this guide adds an optional \code{n_los} setting to \code{run_cube}, which refines only this axis.
+\subsection{Turn Jeans smoothing on by default in path B}
+Without it, $P_{1D}$ halves between 512 and 4{,}096 pixels, so the result depends on the grid. With $x_J=100$ kpc$/h$ it is stable (Figure~\ref{conv}, left).
+\begin{figure}[ht]\centering\includegraphics[width=\textwidth]{guide_figures/convergence.pdf}
+\caption{Left: path B, mean $P_{1D}$ over 0.0015--0.01 s/km against pixel count. Right: path C with a 10 km/s blur, relative to 512 line-of-sight cells, averaged over three cubes.}\label{conv}\end{figure}
+\subsection{Calibrate against PRIYA}
+In the project note of 14 December, the cube's $P_F(k,\mu)$ is 1.3--2 times the Arinyo-i-Prats formula at $k\approx1.2\,\hm$. Compare with PRIYA at matched cosmology, mean flux and redshift, starting with the optical depths.
+\subsection{Improve the physics}
+\begin{itemize}
+\item \textbf{Mean flux:} use one value per redshift everywhere (it is now 0.80 in 1D and 0.696 in the cube), and vary it as a nuisance parameter.
+\item \textbf{Thermal blur:} let the width depend on density through $T=T_0\Delta^{\gamma-1}$. At present $\gamma$ changes only the absorption, not the line widths.
+\item \textbf{Velocities:} they come from linear theory, so test them against PRIYA velocities when those are available.
+\end{itemize}
+\subsection{Quick code fixes}
+\begin{itemize}
+\item \textbf{Path A integral:} \code{k >= kp} starts at the first grid point above $k_\parallel$, not at $k_\parallel$ itself. This loses up to 1.3\% of $P_{1D}$ and causes the small wiggles in the analytic curves. Add $k_\parallel$ as the first point.
+\item \textbf{\texttt{bin\_power}} dropped waves lying exactly along the sightline ($\mu=1$). This is fixed in the accompanying branch.
+\item \textbf{Convergence test:} add one that fails if $P_{1D}$ changes by more than a few percent when the pixels are halved.
+\item \textbf{\texttt{exact\_amplitude=True}} is good for derivatives, but it hides most of the natural scatter. Do not estimate covariance with it.
+\end{itemize}
+\subsection{Still missing}
+The covariance, survey noise and resolution, and the Fisher matrix itself are not in the repository yet.
+
+\section{Code map}
+\begin{center}\small\begin{tabular}{>{\raggedright}p{3.7cm}>{\raggedright}p{5cm}l}\toprule Task & Function & Lines at \texttt{2ad327d}\\\midrule
+Matter power & \code{linear_matter_power} & \src{p1d/eisenstein_hu.py}{107}{121}\\
+Table and rescaling & \code{TabulatedMatterPower} & \src{p1d/matter_table.py}{20}{99}\\
+Jeans smoothing & \code{with_jeans} & \src{p1d/jeans.py}{29}{38}\\
+Shape changes & \code{p1d_skm_abgd} & \src{p1d/abgd.py}{53}{98}\\\midrule
+A: whole path & \code{p1d_skm} & \src{p1d/flux.py}{77}{83}\\
+A: Kaiser power & \code{flux_power_3d} & \src{p1d/flux.py}{10}{16}\\
+A: projection & \code{flux_power_1d} & \src{p1d/flux.py}{19}{54}\\\midrule
+B: whole path & \code{run_fgpa_skewers} & \src{p1d/fgpa_field.py}{120}{174}\\
+B: projection & \code{project_p1d} & \src{p1d/projection.py}{9}{27}\\
+B: random lines & \code{generate_gaussian_skewers} & \src{p1d/skewers.py}{17}{40}\\
+B, C: density, $\tau$, $A$, $F$ & \code{lognormal_density} to \code{flux_contrast} & \src{p1d/fgpa_field.py}{22}{98}\\
+B, C: measure $P_{1D}$ & \code{measure_p1d} & \src{p1d/skewers.py}{50}{58}\\\midrule
+C: whole path & \code{run_cube} & \src{make_full_physics_plots.py}{52}{146}\\
+C: random cube & \code{gaussian_box} & \src{p1d/box3d.py}{53}{98}\\
+C: velocities & \code{los_displacement}, \code{cic_shift_los} & \src{p1d/box3d.py}{136}{174}\\
+C: density to flux & \code{fgpa_flux_box} & \src{p1d/box3d.py}{177}{204}\\
+C: measure $P_F(k,\mu)$ & \code{measure_power}, \code{bin_power} & \src{p1d/box3d.py}{101}{126}\\\bottomrule\end{tabular}\end{center}
+\textbf{To run it,} from the repository root:
+\begin{lstlisting}[language=bash]
+python make_checks.py              # paths A and B, figures 01-08
+python make_extension_plots.py     # Jeans, lognormal, noise, figures 09-12
+python make_meeting_plots.py       # z = 5 and the cube, figures 13-14
+python make_full_physics_plots.py  # full cube, figures 15-16
+python -m pytest -q                # tests
+\end{lstlisting}
+\code{p1d_jax/} is a port of the same functions to JAX, meant for automatic derivatives.
+
+\section{Questions that may come up}
+\begin{description}[style=nextline]
+\item[Why have three paths?] A is fast and smooth. B tests its assumptions cheaply. C adds velocities and 3D information.
+\item[Is this a simulation?] No. It is a random field with chosen statistics. No gravity or gas physics is evolved.
+\item[What is put in by hand?] In path A, $b_F$ and $\beta_F$. In B and C, the mean flux and $\gamma$, plus the Jeans length and thermal width when used.
+\item[Why shift $\tau$ and not the flux?] Absorption from different gas adds up in $\tau$, but not in $F=e^{-\tau}$.
+\item[Where do spheres come in?] Not in this model. The PRIYA sightlines are made with \code{fake_spectra}, which treats each gas particle as a small fuzzy sphere and adds the absorption from every sphere a sightline crosses.
+\end{description}
+\end{document}
