@@ -1,0 +1,303 @@
+\documentclass[11pt]{article}
+\usepackage[letterpaper,margin=1in]{geometry}
+\usepackage[T1]{fontenc}\usepackage[utf8]{inputenc}\usepackage{lmodern,microtype,amsmath,booktabs,graphicx,xcolor,listings,tikz,enumitem,array,fancyhdr,titlesec,needspace}
+\usepackage[colorlinks,linkcolor=ink,urlcolor=ink]{hyperref}
+\usetikzlibrary{arrows.meta,positioning}\definecolor{acc}{HTML}{C2491D}\definecolor{gr}{HTML}{1D7A5C}
+\definecolor{ink}{HTML}{3C3489}\definecolor{bg}{HTML}{F5F5F3}
+\lstset{language=Python,basicstyle=\ttfamily\small,backgroundcolor=\color{bg},keywordstyle=\color{ink},commentstyle=\color{gray},breaklines=true,columns=fullflexible,keepspaces=true,frame=none,framexleftmargin=5pt,xleftmargin=5pt,aboveskip=7pt,belowskip=7pt,showstringspaces=false,upquote=true}
+\titleformat{\subsection}{\normalfont\large\bfseries\color{ink}}{\thesubsection}{.6em}{}
+\newcommand{\repo}{https://github.com/garciaeh77/fisher-forecasts-future-spectroscopic-survey}
+\newcommand{\src}[3]{\href{\repo/blob/2ad327d47061bde0635d80e9dce0e317537d7447/#1\#L#2-L#3}{\texttt{\detokenize{#1}} L#2--#3}}
+\newcommand{\where}[1]{{\small\color{gray}Code: #1}\par}
+\usepackage{float,placeins}\let\osec\section\makeatletter\renewcommand{\section}{\@ifstar{\osec*}{\FloatBarrier\needspace{12\baselineskip}\osec}}\makeatother
+\let\oss\subsection\renewcommand{\subsection}{\needspace{8\baselineskip}\oss}
+\renewcommand{\topfraction}{.85}\renewcommand{\textfraction}{.1}\renewcommand{\floatpagefraction}{.8}\setlist{itemsep=2pt,topsep=4pt}\setlength{\parindent}{0pt}\setlength{\parskip}{7pt}
+\pagestyle{fancy}\fancyhf{}\fancyhead[L]{\small Lyman-$\alpha$ flux power, explained}\fancyhead[R]{\small\thepage}\setlength{\headheight}{14pt}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\hm}{h\,\mathrm{Mpc}^{-1}}\newcommand{\Mh}{\mathrm{Mpc}/h}
+\usepackage[most]{tcolorbox}
+\usetikzlibrary{calc,decorations.pathmorphing}
+\newtcolorbox{codebox}[1]{breakable=false,colback=bg,colframe=bg,boxrule=0pt,arc=2pt,left=8pt,right=8pt,top=5pt,bottom=5pt,before skip=9pt,after skip=9pt,fontupper=\small,title={In the code: #1},coltitle=ink,colbacktitle=bg,fonttitle=\small\bfseries,toptitle=4pt,bottomtitle=0pt}
+\newtcolorbox{idea}{colback=ink!6,colframe=ink,boxrule=0pt,leftrule=2.5pt,sharp corners,left=8pt,right=8pt,top=5pt,bottom=5pt,before skip=10pt,after skip=10pt}
+\lstset{aboveskip=2pt,belowskip=2pt}
+\title{\bfseries The Lyman-$\alpha$ flux power pipeline, explained\\[4pt]\large What each step means, why it is there, and how it leads to the next}
+\author{}\date{21 December 2026}\hypersetup{pdftitle={The Lyman-alpha flux power pipeline, explained}}
+\begin{document}\maketitle\thispagestyle{fancy}\vspace{-1em}
+This document tells the story of the pipeline from start to finish, for a reader who knows some physics but is new to the Lyman-$\alpha$ forest. It is a companion to \emph{The Lyman-$\alpha$ flux power pipeline}, which goes through the code line by line. Here the code appears only in short boxes, with links to the exact lines on GitHub (commit \code{2ad327d}). Unless a figure is a drawing, it was made by running the repository's own functions at redshift $z=3$.
+
+\section*{The story in one page}
+We want to know how matter is spread through the universe on small scales, because that depends on how the universe began and what dark matter is. We cannot see most of that matter. We can see its shadow: hydrogen gas follows the matter, and it absorbs light from bright, distant quasars. Where there is more gas, less light arrives.
+
+The pipeline runs this logic forwards. It starts from a statistical description of the matter, works out how much light would be absorbed, and predicts the statistic that telescopes measure, the \emph{flux power spectrum}. It does so in three ways, each adding something the previous one lacks (Figure~\ref{road}).
+\begin{figure}[H]\centering
+\begin{tikzpicture}[b/.style={draw=#1,fill=#1!8,rounded corners=2pt,align=center,font=\footnotesize,minimum height=1.35cm,text width=3.3cm},b/.default=gray,a/.style={-{Stealth},gray!70!black}]
+\node[b] (in) at (0,0) {\textbf{Matter}\\ How lumpy is the universe on each scale?};
+\node[b=ink] (A) at (5.4,1.75) {\textbf{A. Formula}\\ Assume flux simply follows matter};
+\node[b=gr] (B) at (5.4,0) {\textbf{B. Random lines}\\ Build the gas and absorb light, in 1D};
+\node[b=acc] (C) at (5.4,-1.75) {\textbf{C. Random cube}\\ The same in 3D, with gas motions};
+\node[b] (P) at (10.8,0) {\textbf{Flux power}\\ How lumpy is the light we receive?};
+\draw[a](in.east)--(A.west);\draw[a](in.east)--(B.west);\draw[a](in.east)--(C.west);
+\draw[a](A.east)--(P.west);\draw[a](B.east)--(P.west);\draw[a](C.east)--(P.west);
+\end{tikzpicture}\caption{The pipeline as a question and an answer. Three paths connect the matter to the light.}\label{road}\end{figure}
+Sections 1 to 5 build up the ideas that all three paths share. Sections 6 to 8 go through the paths one at a time. Section 9 compares them, and Section 10 explains what the comparison means for a survey forecast. A list of symbols is at the end.
+\setcounter{tocdepth}{1}\tableofcontents
+\newpage
+\section{What we observe: a quasar seen through gas}
+A quasar is a very bright galaxy centre, visible from across most of the universe. On its way to us, the light passes through billions of light years of thin gas, mostly hydrogen. A neutral hydrogen atom absorbs light at one particular wavelength, 1215.67\,\AA, called Lyman-$\alpha$.
+
+If the universe stood still, all that gas would absorb at the same wavelength, and we would see a single dark line. But the universe expands. Light stretches as it travels, so light that started out bluer slides through 1215.67\,\AA\ somewhere along the way, and it is absorbed by whatever gas happens to be there. Each patch of gas therefore leaves its mark at a different observed wavelength. The result is not one line but hundreds, which is why it is called a \emph{forest}.
+\begin{figure}[H]\centering\begin{tikzpicture}
+\fill[acc!80!yellow] (0,0) circle (.24);\foreach \t in {0,45,...,315}{\draw[acc!80!yellow,thick](\t:.3)--(\t:.45);}
+\node[font=\footnotesize] at (0,-.75){quasar};
+\draw[acc,thick,-{Stealth}] (.5,0)--(11.6,0);
+\foreach \x/\r/\y in {2.2/.35/.05,4.3/.75/-.1,6.2/.25/.1,8.6/.55/0}{\fill[ink,opacity=.3] (\x,\y) ellipse ({\r} and {\r*1.15});}
+\node[font=\footnotesize] at (5.4,1.15){clouds of hydrogen, some denser than others};
+\draw[thick] (11.75,-.3) rectangle (12.3,.3);\node[font=\footnotesize] at (12.02,-.75){telescope};
+\begin{scope}[shift={(.5,-3.2)}]
+\draw[-{Stealth},gray] (0,0)--(11.6,0) node[below left,font=\footnotesize]{gas nearer us: bluer};
+\draw[-{Stealth},gray] (0,0)--(0,1.6) node[left,align=right,font=\footnotesize]{light\\ received};\node[gray,below right,font=\footnotesize] at (0,0) {gas nearer the quasar: redder};\node[gray,below,font=\footnotesize] at (5.8,-.38) {observed wavelength};
+\draw[acc,thick] plot[domain=0:11.2,samples=260,smooth] (\x,{1.25*exp(-1.1*exp(-((\x-1.7)/.18)^2)-6*exp(-((\x-3.8)/.33)^2)-.6*exp(-((\x-5.7)/.14)^2)-2.4*exp(-((\x-8.1)/.26)^2))});
+\end{scope}
+\foreach \x in {2.2,4.3,6.2,8.6}{\draw[dashed,gray] (\x,-.9)--(\x,-1.75);}
+\end{tikzpicture}\caption{Drawing. Every cloud on the line of sight removes light at its own wavelength. Denser clouds leave deeper, wider dips.}\label{forest}\end{figure}
+Reading along the spectrum is therefore the same as reading along a line through the universe. Wavelength, velocity and distance become three names for one axis. At $z=3$, two points $1\,\Mh$ apart along the line are separated by 113 km/s of cosmic expansion. That number appears throughout the pipeline, because surveys measure velocities while theory is written in distances.
+
+\begin{idea}\textbf{Key idea.} One quasar spectrum is a one-dimensional map of hydrogen. A survey collects many thousands of such lines, called \emph{sightlines} or \emph{skewers}.\end{idea}
+
+\section{From absorption to numbers}
+We describe the light by the \textbf{flux} $F$, the fraction that gets through. $F=1$ means no absorption and $F=0$ means the light is gone. We describe the gas by its \textbf{optical depth} $\tau$, which counts how much absorbing it does. The two are linked by
+\[F=e^{-\tau}.\]
+The exponential comes from repetition. If one layer of gas lets half the light through, a second identical layer lets through half of what is left, and so on. Layers \emph{add} in $\tau$ but \emph{multiply} in $F$. This is why the code always works with $\tau$ when it moves or combines gas, and converts to $F$ only at the end.
+
+The exponential also has a consequence that matters a great deal later. Once $\tau$ is above about 3, the light is almost entirely gone, and adding more gas changes nothing visible (Figure~\ref{sat}, left). The forest is \emph{saturated} there. It is very sensitive to thin and moderately dense gas and blind to differences between dense and very dense gas.
+\begin{figure}[H]\centering\includegraphics[width=.95\textwidth]{explained_figures/saturation.pdf}\caption{Left: how optical depth turns into flux. Right: how gas density turns into flux in this pipeline, before any gas motion. The curve is steep near average density, so the forest is most informative there.}\label{sat}\end{figure}
+\subsection{How density sets the optical depth}
+Almost all hydrogen between galaxies has lost its electron, because the universe is filled with ultraviolet light from stars and quasars. Only neutral atoms absorb Lyman-$\alpha$, and at this epoch they are roughly one in a hundred thousand. That small fraction is set by a balance (Figure~\ref{bal}).
+\begin{figure}[H]\centering\begin{tikzpicture}[b/.style={draw=ink,fill=ink!8,rounded corners=3pt,align=center,font=\footnotesize,minimum height=1.2cm,text width=3.3cm}]
+\node[b] (n) at (0,0) {\textbf{Neutral hydrogen}\\ absorbs Lyman-$\alpha$};\node[b] (i) at (8,0) {\textbf{Proton + electron}\\ invisible to us};
+\draw[-{Stealth},thick,acc] (n.20) to[bend left=14] node[above,font=\footnotesize]{ultraviolet light breaks atoms apart} (i.160);
+\draw[-{Stealth},thick,gr] (i.200) to[bend left=14] node[below,font=\footnotesize]{proton meets electron: rate $\propto$ density$^2$} (n.340);
+\end{tikzpicture}\caption{Drawing. The amount of neutral hydrogen is a balance between two processes.}\label{bal}\end{figure}
+Breaking atoms apart depends on the light, which is nearly the same everywhere. Putting them back together needs a proton to meet an electron. Double the density and there are twice as many of each, so meetings happen four times as often. The neutral gas, and so $\tau$, therefore grows roughly as density squared.
+
+Temperature softens this a little. Dense gas is warmer, following $T=T_0\,\Delta^{\gamma-1}$, where $\Delta$ is the density divided by its average. In warmer gas particles move faster and combine less readily. Together these give the \textbf{fluctuating Gunn--Peterson approximation}, or FGPA:
+\[\tau=A\,\Delta^{\beta},\qquad \beta=2-0.7(\gamma-1).\]
+The exponent $\beta$ is 1.65 for the default $\gamma=1.5$. Everything else is collected into one number, $A$: the strength of the ultraviolet light, the temperature $T_0$, the amount of hydrogen and the expansion rate. These are hard to know in advance, so the pipeline does not predict $A$. It chooses the value that gives the right average flux.
+\begin{codebox}{density to optical depth to flux \quad \src{p1d/fgpa_field.py}{29}{39}, \src{p1d/fgpa_field.py}{87}{89}}
+\begin{lstlisting}
+tau_unit = density ** fgpa_exponent(gamma)      # Delta ** beta
+flux = np.exp(-normalization * tau_unit)        # normalization is A
+\end{lstlisting}
+\end{codebox}
+We now know how to turn a given patch of gas into light. The next question is how the gas is arranged.
+
+\section{Describing lumpiness: the power spectrum}
+Nobody can predict where a particular cloud lies along a particular line. What theory predicts is the \emph{statistics}: how strong the lumps are, and at what sizes. The tool for this is the \textbf{power spectrum}.
+
+First, write the density as a contrast, $\delta=\Delta-1$: zero is average, positive is denser, and $-1$ is completely empty. Then think of $\delta$ along a line as a sum of waves, the way a musical chord is a sum of notes. Each wave has a wavenumber $k$. Small $k$ means long waves and large structures; large $k$ means short waves and fine detail. The power spectrum $P(k)$ records how strong the waves are at each $k$.
+\begin{figure}[htb]\centering\includegraphics[width=.92\textwidth]{explained_figures/power_meaning.pdf}\caption{What the power spectrum does and does not tell you. The top two lines use the same wave positions but different power. The bottom two have the same power but different wave positions.}\label{pm}\end{figure}
+Figure~\ref{pm} shows both halves of the idea. Moving power towards large $k$ adds fine detail (top against middle). Keeping the power and changing where the wave crests fall gives a line that looks different but has the same character (middle against bottom). The positions of the crests are called \emph{phases}. They are random, and theory says nothing about them.
+
+This is exactly how the simulations in this pipeline work: \textbf{theory provides the strengths, and a random number generator provides the phases.}
+
+\section{The starting point: matter}
+The pipeline begins with the power spectrum of matter, shown in Figure~\ref{mp}. Its shape is a record of history. The young universe produced small ripples on all scales, described by two numbers: $A_s$, their overall strength, and $n_s$, the balance between large and small scales. Radiation then slowed the growth of small structures, which bends the curve down at large $k$. Since then, gravity has made everything grow.
+\begin{figure}[htb]\centering\includegraphics[width=.98\textwidth]{explained_figures/matter_power.pdf}\caption{Left: the matter power spectrum at $z=3$. The green band marks the wavenumbers along the line, 0.001 to 0.02 s/km, used in this project. Right: what changing each ingredient does.}\label{mp}\end{figure}
+The right panel is the heart of the scientific goal. Raising $A_s$ lifts the whole curve. Raising $n_s$ tilts it, with a pivot at large scales, so the small scales seen by the forest gain the most. If we can measure the power well enough to tell a lift from a tilt, we learn about the early universe.
+
+The third curve is an effect of gas, not cosmology. Gas has pressure, which resists being squeezed into very small clumps. Below a certain size, the \textbf{Jeans length}, gas is smoother than the dark matter around it. The pipeline imitates this by multiplying the power by $e^{-2x_J^2k^2}$, with $x_J=0.1\,\Mh$.
+\begin{codebox}{matter power, then gas pressure \quad \src{p1d/eisenstein_hu.py}{107}{121}, \src{p1d/jeans.py}{18}{38}}
+\begin{lstlisting}
+shape = (k_mpc / K_PIVOT_MPC) ** (ns - 1.0) * k_mpc * t**2      # tilt and history
+p_mpc = (8.0 * np.pi**2 / 25.0) * As / (omega_m**2 * h0**4) * shape * d**2
+\end{lstlisting}
+\code{t} is the transfer function (the effect of radiation) and \code{d} is the growth since then.
+\end{codebox}
+
+\section{Why a line does not see what a volume contains}
+There is one more idea to settle before we turn to the three paths. Matter fills three dimensions, but a spectrum samples a single line. The two do not have the same power spectrum, and the reason is geometric.
+
+Think of ocean waves arriving at a slant to a pier. Someone walking along the pier meets crests that are further apart than they really are, because the walker crosses them at an angle. In the same way, a sightline crossing a short 3D wave at a slant records a long one (Figure~\ref{slant}).
+\begin{figure}[H]\centering\begin{tikzpicture}[scale=.95]
+\foreach \s/\ang/\sp/\lab in {0/90/.7/{Head-on: true spacing},5.2/60/.7/{Slanted: looks longer},10.4/30/.7/{Very slanted: much longer}}{
+\begin{scope}[shift={(\s,0)}]\begin{scope}\clip (0,0) rectangle (4.4,2.2);\foreach \i in {-12,...,14}{\draw[ink!45,line width=1.3pt] ($(2.2,1.1)+({\i*\sp*sin(\ang)},{-\i*\sp*cos(\ang)})+(\ang:-6)$)--++(\ang:12);}\end{scope}
+\draw[gray] (0,0) rectangle (4.4,2.2);\draw[acc,very thick,-{Stealth}] (0,1.1)--(4.4,1.1);
+\draw[{Stealth}-{Stealth},thick,gr] (2.2,1.35)--({2.2+\sp/sin(\ang)},1.35);\node[font=\footnotesize] at (2.2,-.3){\lab};\end{scope}}
+\end{tikzpicture}\caption{Drawing. The purple waves have the same true spacing in every panel. The spacing met along the orange sightline (green arrow) grows as the wave is tilted.}\label{slant}\end{figure}
+We write $k$ for a wave's true wavenumber and $k_\parallel$ for the one seen along the line. Their ratio is $\mu=k_\parallel/k$: $\mu=1$ is a wave met head-on, and $\mu$ near 0 is one that is almost parallel to the line. A line cannot tell these apart, so the power it measures at $k_\parallel$ is the total from every 3D wave with $k\ge k_\parallel$:
+\[P_{1D}(k_\parallel)=\frac{1}{2\pi}\int_{k_\parallel}^{\infty}k\,P(k,\mu)\,dk .\]
+\begin{figure}[H]\centering\includegraphics[width=.68\textwidth]{explained_figures/projection_weight.pdf}\caption{Which 3D waves contribute to a 1D measurement, for the analytic model with Jeans smoothing. Dotted lines mark $k=k_\parallel$. For the purple curve, half of the total comes from waves with $k$ above about $2k_\parallel$.}\label{pw}\end{figure}
+This explains two things at once. It is why the forest is so good at probing small scales: even a long wave along the line carries information about short 3D waves. It is also why small-scale physics, such as gas pressure, affects $P_{1D}$ everywhere and not just at large $k_\parallel$.
+
+\begin{idea}\textbf{Where we are.} We can describe matter ($P(k)$), turn gas into light (FGPA), and convert 3D power into what a line sees (projection). The three paths are three ways of joining these pieces.\end{idea}
+
+\section{Path A: the analytic formula}
+\subsection{The idea}
+The simplest approach is to skip the gas altogether. On large scales, where fluctuations are gentle, a bit more matter gives a bit less light, in proportion:
+\[\delta_F\approx b_F\,\delta .\]
+The number $b_F$ is called the \textbf{bias}. It is negative, because more matter means less light, and the pipeline uses $-0.14$. Power goes as the square of the fluctuation, so the flux power is $b_F^2$ times the matter power.
+\subsection{The effect of motion}
+There is one correction that even the simplest model needs. We place gas along the line using its velocity, and gas is not only carried by the expansion. It also falls toward dense regions. Gas on the near side of a dense region falls away from us, and gas on the far side falls toward us. In velocity, both move toward the middle, so the structure looks squashed along the line of sight.
+\begin{figure}[H]\centering\begin{tikzpicture}
+\begin{scope}\draw[fill=ink!12,draw=ink] (0,0) circle (1.1);\fill[ink] (0,0) circle (.12);\foreach \t in {0,60,...,300}{\draw[-{Stealth},gr,thick](\t:1.05)--(\t:.5);}\node[font=\footnotesize] at (0,-1.55){real shape, gas falling in};\end{scope}
+\draw[-{Stealth},thick,gray] (2,0)--(3.6,0) node[midway,above,font=\footnotesize]{observe};
+\begin{scope}[shift={(5.4,0)}]\draw[fill=acc!15,draw=acc] (0,0) ellipse (.6 and 1.1);\fill[acc] (0,0) circle (.12);\node[font=\footnotesize] at (0,-1.55){apparent shape};\end{scope}
+\draw[acc,thick,-{Stealth}] (7.6,0)--(10.2,0) node[midway,above,font=\footnotesize]{line of sight};
+\end{tikzpicture}\caption{Drawing. Infall makes a round structure look squashed along the line of sight, so fluctuations in that direction look stronger.}\label{sq}\end{figure}
+Squashing sharpens the contrast in the direction we look, but not across it. The \textbf{Kaiser formula} captures this with one extra factor:
+\[P_F(k,\mu)=b_F^2\,(1+\beta_F\,\mu^2)^2\,P(k),\qquad \beta_F=1.4 .\]
+A wave across the line ($\mu=0$) is unchanged. A wave along it ($\mu=1$) is boosted by $2.4^2=5.8$. Insert this in the projection integral of the previous section and the path is complete.
+\begin{codebox}{the whole of path A \quad \src{p1d/flux.py}{10}{54}, \src{p1d/flux.py}{77}{83}}
+\begin{lstlisting}
+mu = kp / kk                                                # the angle of each wave
+p3 = b_f**2 * (1.0 + beta_f * mu**2) ** 2 * p_m[use]        # Kaiser formula
+out[i] = np.trapezoid(kk * p3, kk) / (2.0 * np.pi)          # add up all waves
+\end{lstlisting}
+\end{codebox}
+\subsection{What it is good for, and where it stops}
+Path A is fast and perfectly smooth, which makes it easy to see how the answer changes when a parameter changes. Its weakness is that proportionality is only true for gentle fluctuations. We saw in Figure~\ref{sat} that the real relation between density and light is steep and then saturates, so it is not a straight line. And $b_F$ is taken from measurements, not calculated. To do better, we have to build the gas.
+
+\section{Path B: random lines}
+\subsection{The idea}
+Path B makes artificial sightlines and lets the physics of Section 2 act on them pixel by pixel. No proportionality is assumed. The price is that each line is random, so we need many of them and must average.
+
+Figure~\ref{line} follows one line through all the stages. The gray band marks the same dense spot in each panel, so you can watch what happens to it.
+\begin{figure}[htb]\centering\includegraphics[width=.9\textwidth]{explained_figures/one_line.pdf}\caption{One of 1{,}024 artificial sightlines, at each stage. In the shaded peak, $\delta_G=2.9$ becomes a density of 9.6 times average, then $\tau=23$, then complete darkness.}\label{line}\end{figure}
+\subsection{Panel 1: random waves with the right strength}
+The matter power is first projected to 1D, because this line must have the statistics of a line and not of a volume. The code then makes one wave for each wavenumber that fits on the line. The strength is random but has the right typical size, and the phase is completely random. Adding the waves gives $\delta_G$, a \emph{Gaussian} field: like many sums of random things, its values follow a bell curve.
+\subsection{Panel 2: making it look like gas}
+A bell curve is symmetric, but matter is not. Density can rise to many times the average, yet it can never fall below zero. Gravity makes this lopsided: a few places become very dense while large regions slowly empty. The code imitates it with an exponential,
+\[\Delta=e^{\,\delta_G-\sigma^2/2},\]
+which is always positive and stretches the peaks. The $\sigma^2/2$, where $\sigma^2$ is the variance of $\delta_G$, keeps the average density at 1. This is called the \textbf{lognormal} model. It is an imitation of gravity, not a calculation of it, and it is the biggest simplification in paths B and C.
+\subsection{Panels 3 and 4: absorbing the light}
+Next, $\tau=A\,\Delta^{1.65}$ and $F=e^{-\tau}$. Compare the first and last panels. The gentle ups and downs of $\delta_G$ have become a line that is mostly bright, with sharp dark troughs. That is what a real forest looks like, and path A cannot produce it.
+
+To find $A$, the code tries values until the average flux of all lines matches the observed one (Figure~\ref{tune}, left). A larger $A$ means more absorption and a darker forest, so there is only one solution.
+\begin{figure}[htb]\centering\includegraphics[width=.98\textwidth]{explained_figures/tune_and_average.pdf}\caption{Left: the mean flux falls steadily as $A$ grows, so one value gives the target of 0.696. Right: the power measured from one line is very noisy; averaging many lines reveals the underlying curve.}\label{tune}\end{figure}
+\subsection{Measuring the result}
+Finally the code does to the artificial light what an observer does to real light. It forms the contrast $\delta_F=F/\langle F\rangle-1$, splits each line back into waves, squares their strengths, and averages over all lines. The right panel of Figure~\ref{tune} shows why the averaging matters. The scatter shrinks as one over the square root of the number of lines, which is also why real surveys want as many quasars as possible.
+\begin{codebox}{path B in five lines \quad \src{p1d/fgpa_field.py}{120}{174}}
+\begin{lstlisting}
+gaussian = generate_gaussian_skewers(p1d_target, ...)   # panel 1
+density  = lognormal_density(gaussian)                  # panel 2
+A        = calibrate_mean_flux(tau_unit, 0.80)          # match the mean flux
+flux     = np.exp(-A * tau_unit)                        # panels 3 and 4
+p1d_flux = measure_p1d(delta_flux, length)              # measure and average
+\end{lstlisting}
+Shortened from the original. The default target is 0.80; the figures here use 0.696 so they can be compared with path C.
+\end{codebox}
+\subsection{What is still missing}
+Each line is drawn on its own and knows nothing about its surroundings. That rules out two things. We cannot ask how neighbouring lines are related, which future surveys will measure. And we cannot include infall, because the pull on a piece of gas comes from matter on all sides, not only along the line. Both need a volume.
+
+\section{Path C: the random cube}
+\subsection{The idea}
+Path C repeats the recipe of path B in three dimensions. It fills a cube, $40\,\Mh$ on a side and divided into $128^3$ cells, with random waves travelling in every direction. No projection is needed, since the field really is 3D.
+
+A sightline is then nothing special. It is one row of cells. The cube has $128\times128$ rows, so it provides 16{,}384 sightlines, and neighbouring ones pass through the same clouds.
+\begin{figure}[H]\centering\begin{tikzpicture}[scale=1]
+\foreach \y in {0,.4,...,2.41}{\draw[gray!50] (0,\y)--(2.4,\y);\draw[gray!50] (\y,0)--(\y,2.4);}
+\draw[gray!80] (0,0) rectangle (2.4,2.4);\draw[gray!80] (0,2.4)--(1.2,3.2)--(3.6,3.2)--(2.4,2.4) (3.6,3.2)--(3.6,.8)--(2.4,0);
+\foreach \x/\y in {.6/1.4,1/1.4,1/1.8}{\fill[acc!70] (\x-.2,\y-.2) rectangle ++(.4,.4);\draw[acc,thick,dashed] (\x,\y)--++(1.2,.8);}
+\begin{scope}[shift={(5.4,.45)}]\foreach \j/\d in {0/{.2,.35,.9,.6,.2,.1,.15,.4,.7,.3},1/{.15,.4,.95,.5,.15,.1,.2,.5,.6,.2},2/{.1,.3,.8,.7,.3,.1,.1,.35,.8,.4}}{\foreach \v [count=\i] in \d {\pgfmathtruncatemacro{\p}{100*\v}\fill[ink!\p] (\i*.55,\j*.75) rectangle ++(.55,.45);\draw[white] (\i*.55,\j*.75) rectangle ++(.55,.45);}}
+\draw[-{Stealth},acc,thick] (.55,-.25)--(6.05,-.25) node[midway,below,font=\footnotesize]{line of sight};\end{scope}
+\end{tikzpicture}\caption{Drawing. Each square on the front face is the end of one sightline (left). Three neighbouring sightlines (right) meet nearly the same dense cells, which independent lines never would.}\label{cube}\end{figure}
+\subsection{Gas in motion}
+With a volume, we can calculate infall. The code uses linear theory: the matter field gives the gravitational pull, and the pull gives the velocity,
+\[\psi_\parallel(\mathbf k)=i f\,\frac{k_\parallel}{k^2}\,\delta_G(\mathbf k).\]
+Here $\psi_\parallel$ is how far a piece of gas appears to move along the line, and $f$, the growth rate, is 0.98 at $z=3$. The factor $1/k^2$ says that large structures cause the largest motions. The typical shift is $1\,\Mh$, about three cells, so this is not a small correction.
+\begin{figure}[H]\centering\begin{tikzpicture}
+\node[font=\footnotesize,left] at (-.1,1.75){true position};\node[font=\footnotesize,left] at (-.1,.25){observed position};
+\foreach \x/\o in {.5/30,1.5/30,2.5/40,3.5/50,4.5/95,5.5/50,6.5/40,7.5/30,8.5/30}{\fill[ink!\o] (\x-.4,1.5) rectangle ++(.8,.5);}
+\foreach \a/\b in {.5/.9,1.5/2.3,2.5/3.6,3.5/4.2,4.5/4.5,5.5/4.8,6.5/5.4,7.5/6.7,8.5/8.1}{\draw[-{Stealth},gr] (\a,1.42)--(\b,.62);}
+\foreach \x/\o in {.9/30,2.3/30,3.6/40,4.2/65,4.5/100,4.8/65,5.4/40,6.7/30,8.1/30}{\fill[acc,opacity=\o/130] (\x-.4,0) rectangle ++(.8,.5);}
+\end{tikzpicture}\caption{Drawing. Gas around a dense cell appears to move toward it, piling up absorption in the middle and thinning it at the edges.}\label{shift}\end{figure}
+A shifted cell rarely lands exactly on another cell, so its optical depth is shared between the two nearest ones in proportion to how close they are. The code moves $\tau$ and not $F$, for the reason given in Section 2: overlapping gas adds in $\tau$.
+
+There is a second kind of motion. The atoms in warm gas move randomly, which smears each absorption feature by about 10 km/s. The code applies this as a small blur along the line.
+\begin{figure}[htb]\centering\includegraphics[width=\textwidth]{explained_figures/cube_slices.pdf}\caption{A slice through the default cube. Left: gas density. Middle: the light that gets through if gas stands still. Right: the same with infall and thermal blur. Bright areas are transparent. Look for features becoming taller and narrower between the middle and right panels. The dashed line is one sightline.}\label{slices}\end{figure}
+\begin{codebox}{the steps that only path C has \quad \src{p1d/box3d.py}{136}{174}, \src{p1d/box3d.py}{177}{204}}
+\begin{lstlisting}
+displacement = los_displacement(box, f, length)               # infall
+tau_unit = cic_shift_los(tau_unit, displacement, length)      # move absorption
+tau_unit = smooth_periodic(tau_unit, sigma_pixels)            # thermal blur
+amplitude = calibrate_mean_flux(tau_unit, target_mean_flux)   # match mean flux
+\end{lstlisting}
+\end{codebox}
+\subsection{Two measurements from one cube}
+Treating each row as a spectrum gives $P_{1D}$, exactly as in path B. But the cube also gives the full 3D flux power, $P_F(k,\mu)$, which keeps track of direction. Figure~\ref{ang} shows why that is worth having.
+\begin{figure}[htb]\centering\includegraphics[width=.95\textwidth]{explained_figures/angles.pdf}\caption{Flux power in four direction bins, relative to their average, from six cubes. With gas at rest, all directions agree. With motion, waves along the line are stronger. The points at the smallest $k$ are noisy because few such long waves fit in the cube.}\label{ang}\end{figure}
+With velocities off, direction makes no difference: the four curves lie together. Turn velocities on and they separate, with about twice as much power along the line as across it. This is the squashing of Figure~\ref{sq}, now emerging from the calculation and not put in by hand. It is a clean signature of gravity at work, and $P_{1D}$ alone cannot show it, because projection mixes all directions together.
+
+The size is also informative. The Kaiser formula with $\beta_F=1.4$ predicts a ratio of about 4 for the same two bins, twice what the cube gives over most scales. The two paths therefore disagree about direction as well as amplitude, which brings us to the comparison.
+
+\section{Putting the three side by side}
+\begin{figure}[H]\centering\includegraphics[width=.66\textwidth]{guide_figures/compare.pdf}\caption{$P_{1D}$ from all three paths, starting from the same matter power. Paths B and C use the same mean flux, 0.696.}\label{cmp}\end{figure}
+Three things stand out.
+
+\textbf{Paths B and C agree when velocities are off,} to within 3 to 6\%. One projects the power and then draws lines; the other builds a volume and reads lines out of it. Getting the same answer both ways is good evidence that the projection and the random fields are right.
+
+\textbf{Velocities change the shape.} They raise the power by about 30\% at 0.02 s/km. Leaving them out would be a serious error at the scales that matter most.
+
+\textbf{The formula is three to four times lower.} This does not by itself mean that either is wrong. They fix the amplitude in different ways: path A borrows a measured bias, while B and C match the mean flux using a simplified gas model. A real hydrodynamic simulation is needed to say which is closer to the truth, and comparing with PRIYA is the way to find out.
+
+\section{Why this matters for a forecast}
+The purpose of the repository is to prepare a forecast for future surveys. The differences we have just seen decide how far such a forecast can be trusted.
+\subsection{What a forecast does}
+A Fisher forecast asks how well a future survey could measure a parameter such as $A_s$. It needs two ingredients (Figure~\ref{fish}): how much the prediction \emph{changes} when the parameter changes, and how large the measurement \emph{errors} are. A big change with small errors means a precise measurement.
+\begin{figure}[H]\centering\begin{tikzpicture}[b/.style={draw=#1,fill=#1!8,rounded corners=2pt,align=center,font=\footnotesize,minimum height=1.3cm,text width=3.5cm}]
+\node[b=ink] (d) at (0,1) {\textbf{Response}\\ How much does $P_{1D}$ move if $A_s$ or $n_s$ moves?};\node[b=gray] (c) at (0,-1) {\textbf{Errors}\\ Number of quasars, noise, resolution};
+\node[b=gr] (f) at (5.2,0) {\textbf{Fisher matrix}\\ response$^2$ / errors$^2$};
+\draw[-{Stealth}](d.east)--(f.west);\draw[-{Stealth}](c.east)--(f.west);\draw[-{Stealth}](f.east)--(8.3,0);
+\begin{scope}[shift={(10.2,-.05)}]\draw[-{Stealth},gray] (-1.6,-1.2)--(1.7,-1.2) node[below left,font=\footnotesize]{$A_s$};\draw[-{Stealth},gray] (-1.6,-1.2)--(-1.6,1.3) node[left,font=\footnotesize]{$n_s$};
+\draw[acc,fill=acc!12,rotate=-35] (0,0) ellipse (1.25 and .5);\draw[ink,fill=ink!25,rotate=-35] (0,0) ellipse (.5 and .2);\end{scope}
+\node[font=\footnotesize,align=center] at (10.2,-2.25){strong response: small ellipse\\ weak response: large ellipse};
+\end{tikzpicture}\caption{Drawing. How a forecast works. The ellipses show the range of parameter values a survey could not rule out. The right-hand side is not in the repository yet.}\label{fish}\end{figure}
+\subsection{The paths disagree about the response}
+This is the most important result in this document. Raise $A_s$ by 10\% and ask how much $P_{1D}$ changes.
+\begin{figure}[htb]\centering\includegraphics[width=.66\textwidth]{explained_figures/response.pdf}\caption{Response of $P_{1D}$ to a 10\% increase in $A_s$. Path C is averaged over six cubes, using the same random phases before and after.}\label{resp}\end{figure}
+Path A says 10\%, as it must: the power is $b_F^2$ times the matter power, and $b_F$ is held fixed. Path C says only 3 to 4\%. The reason comes from two ideas we have already met.
+\begin{enumerate}
+\item \textbf{The mean flux is pinned.} Stronger lumps leave more empty, transparent space, so the average light would go up. The code must raise $A$ to bring it back down, in this case from 0.92 to 1.03. That adjustment undoes part of the change.
+\item \textbf{The flux is trapped between 0 and 1.} Troughs that are already black cannot get blacker, and voids that are already clear cannot get clearer. Extra matter contrast there has nowhere to show up.
+\end{enumerate}
+In the language of path A, the bias is not a constant. It shrinks as the matter power grows. Holding it fixed makes the forest look about three times more sensitive to $A_s$ than path C finds, and the forecast error bar would come out about three times too small.
+\begin{idea}\textbf{The practical lesson.} Either take the response from path C or from simulations, or let $b_F$ and $\beta_F$ vary in the forecast so that the uncertainty is counted honestly.\end{idea}
+\subsection{What else to be careful about}
+\textbf{Cell size.} A grid cannot show anything smaller than one cell. The cube's cells are 35 km/s wide along the line, but the thermal blur is only 10 km/s, so at the default setting the blur does almost nothing. With finer cells and velocities on, results are steady up to about 0.02 s/km and still changing beyond that.
+
+\textbf{Gas pressure in path B.} Without Jeans smoothing, making the pixels smaller keeps adding fine structure, and the answer does not settle: $P_{1D}$ falls by half between 512 and 4{,}096 pixels and is still falling. With smoothing it is stable. Physically, pressure supplies a smallest size, and without one the calculation has no natural place to stop.
+
+\textbf{Simplified gravity and gas.} The lognormal map, the linear velocities and the single temperature law are all stand-ins for a full simulation. They capture the main behaviour, but their accuracy has to be measured, not assumed.
+
+The companion guide lists the specific changes recommended for each of these.
+
+\section{Summary}
+\begin{center}\small\begin{tabular}{>{\raggedright}p{3cm}>{\raggedright}p{3.6cm}>{\raggedright}p{3.6cm}>{\raggedright\arraybackslash}p{3.8cm}}\toprule
+ & \textbf{A. Formula} & \textbf{B. Random lines} & \textbf{C. Random cube}\\\midrule
+In a sentence & Flux follows matter in proportion & Build gas along a line, absorb light & Build gas in a volume, move it, absorb light\\\addlinespace
+Amplitude set by & Measured bias $b_F$ & Mean flux & Mean flux\\\addlinespace
+Saturation & No & Yes & Yes\\\addlinespace
+Gas motion & Kaiser factor & No & Yes, linear theory\\\addlinespace
+Gives & $P_{1D}$ and $P_F(k,\mu)$ & $P_{1D}$ & $P_{1D}$ and $P_F(k,\mu)$\\\addlinespace
+Best used for & Quick checks, large scales & Testing the gas model, fine pixels & Responses, direction, realism\\\bottomrule
+\end{tabular}\end{center}
+If you have one minute to explain it: \emph{We start from the predicted lumpiness of matter. We turn it into hydrogen gas, and the gas into missing light, and we measure how lumpy the light is. We do this with a formula, with random lines and with a random cube. The cube shows that gas motion matters and that the light responds less to the amount of matter than the simple formula suggests, which changes how precise we should expect future surveys to be.}
+
+\section{Symbols}
+\begin{center}\small\begin{tabular}{l>{\raggedright\arraybackslash}p{11.5cm}}\toprule Symbol & Meaning\\\midrule
+$F$, $\langle F\rangle$ & Fraction of light that gets through, and its average (0.696 in the cube)\\
+$\tau$ & Optical depth: how strongly the gas absorbs, $F=e^{-\tau}$\\
+$\delta$, $\Delta$ & Density contrast (0 is average) and density ratio (1 is average)\\
+$\delta_G$ & The random Gaussian field the simulations start from\\
+$\delta_F$ & Flux contrast, $F/\langle F\rangle-1$\\
+$k$, $k_\parallel$, $\mu$ & True wavenumber, wavenumber along the line, and their ratio $k_\parallel/k$\\
+$P(k)$ & Matter power spectrum: strength of the lumps at each scale\\
+$P_{1D}(k_\parallel)$ & Flux power along a line, what a spectrum measures\\
+$P_F(k,\mu)$ & Flux power in 3D, including direction\\
+$A_s$, $n_s$ & Strength and tilt of the initial fluctuations\\
+$b_F$, $\beta_F$ & Flux bias and the strength of the velocity effect in the Kaiser formula\\
+$A$, $\beta$, $\gamma$ & FGPA amplitude, FGPA exponent, and slope of the temperature law\\
+$x_J$ & Jeans length: gas is smooth below this size\\
+$f$, $\psi_\parallel$ & Growth rate, and apparent shift of gas along the line\\\bottomrule
+\end{tabular}\end{center}
+\end{document}
