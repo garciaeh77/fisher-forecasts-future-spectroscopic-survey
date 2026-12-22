@@ -1,6 +1,6 @@
 import numpy as np
 
-from p1d.box3d import gaussian_box, kaiser_flux_from_density, los_displacement, measure_power
+from p1d.box3d import bin_power, gaussian_box, kaiser_flux_from_density, los_displacement, measure_power
 
 
 def test_exact_amplitude_reproduces_the_input_spectrum():
@@ -49,3 +49,25 @@ def test_line_of_sight_shift_has_the_kaiser_sign():
     k_nyquist = np.pi * n / length
     resolved = (box["k"] > 0.0) & (np.abs(np.abs(box["kz"]) - k_nyquist) > 1.0e-8)
     np.testing.assert_allclose(derivative[resolved], expected[resolved], atol=1.0e-6)
+
+
+def test_refined_line_of_sight_reproduces_the_input_spectrum():
+    length = 40.0
+
+    def power(k):
+        return 20.0 * (k / 0.5) ** -1.5
+
+    box = gaussian_box(power, length, 8, seed=3, exact_amplitude=True, n_los=16)
+    assert box["delta"].shape == (8, 8, 16)
+    measured = measure_power(box["delta"], length)
+    nonzero = box["k"] > 0.0
+    np.testing.assert_allclose(measured[nonzero], box["pk"][nonzero], rtol=1.0e-8, atol=1.0e-8)
+
+
+def test_last_mu_bin_counts_modes_along_the_line_of_sight():
+    k = np.array([1.0, 1.0, 1.0])
+    mu = np.array([0.1, 0.9, 1.0])
+    power = np.array([1.0, 2.0, 4.0])
+    _, mean, counts = bin_power(k, mu, power, np.array([0.5, 2.0]), np.array([0.0, 0.5, 1.0]))
+    assert counts.ravel().tolist() == [1, 2]
+    np.testing.assert_allclose(mean.ravel(), [1.0, 3.0])

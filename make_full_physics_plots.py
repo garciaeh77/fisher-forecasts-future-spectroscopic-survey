@@ -59,11 +59,17 @@ def run_cube(
     mean_flux=0.696,
     length=40.0,
     n=128,
+    n_los=None,
     seed=7,
     exact_amplitude=True,
     apply_rsd=True,
 ):
-    """One full-physics cube → P_3D bins and LOS P_1D."""
+    """One full-physics cube → P_3D bins and LOS P_1D.
+
+    ``n_los`` refines the line-of-sight axis only. 256 resolves a 10 km/s
+    thermal width in a 40 Mpc/h box; the default keeps a cubic grid.
+    """
+    n_los = n if n_los is None else n_los
     table = TabulatedMatterPower.from_eisenstein_hu(
         z, ns, As, OM, OB, H, kmin=1.0e-3, kmax=120.0, n_k=4000
     )
@@ -72,7 +78,7 @@ def run_cube(
     def power(k):
         return screened(k, As=As, ns=ns)
 
-    box = gaussian_box(power, length, n, seed=seed, exact_amplitude=exact_amplitude)
+    box = gaussian_box(power, length, n, seed=seed, exact_amplitude=exact_amplitude, n_los=n_los)
     f = growth_rate(z, OM, H) if apply_rsd else None
     sigma_x = thermal_sigma_mpch(thermal_kms, z, OM, H)
     flux = fgpa_flux_box(
@@ -85,9 +91,9 @@ def run_cube(
     )
     contrast = flux["contrast"]
     p_mode = measure_power(contrast, length)
-    k_modes = rfft_modes(length, n)
+    k_modes = rfft_modes(length, n_los)
     # Every transverse cell is one LOS skewer (last axis).
-    p1d_h = measure_p1d(contrast.reshape(-1, n), length)
+    p1d_h = measure_p1d(contrast.reshape(-1, n_los), length)
 
     k_nyq = np.pi * n / length
     k_edges = np.geomspace(2.0 * np.pi / length, 0.85 * k_nyq, 10)
