@@ -20,7 +20,7 @@ https://github.com/garciaeh77/fisher-forecasts-future-spectroscopic-survey
 | Optical-depth FGPA | `p1d/fgpa_field.py`, `p1d/skewers.py` | Gaussian skewers from the matter \(P_{1\mathrm{D}}\), lognormal density, \(\beta=2-0.7(\gamma-1)\), \(A\) solved for a target mean flux, then a measured flux \(P_{1\mathrm{D}}\). |
 | Checks | `make_checks.py`, `tests/` | Eight plot pairs (PNG and PDF) and ten tests. |
 
-Defaults: \(\Omega_m=0.31\), \(\Omega_b=0.049\), \(h=0.67\), \(n_s=0.965\), \(A_s=2.1\times10^{-9}\), \(z=3\), mean flux \(0.80\), \(\gamma=1.5\) so \(\beta=1.65\).
+Defaults: \(\Omega_m=0.31\), \(\Omega_b=0.049\), \(h=0.67\), \(n_s=0.965\), \(A_s=2.1\times10^{-9}\), \(z=3\), mean flux \(0.80\) in the plots below (the code default is now \(0.696\)), \(\gamma=1.5\) so \(\beta=1.65\).
 
 ## How this fulfills the task
 

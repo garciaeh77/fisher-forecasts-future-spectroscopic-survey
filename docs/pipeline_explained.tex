@@ -180,11 +180,11 @@ Finally the code does to the artificial light what an observer does to real ligh
 \begin{lstlisting}
 gaussian = generate_gaussian_skewers(p1d_target, ...)   # panel 1
 density  = lognormal_density(gaussian)                  # panel 2
-A        = calibrate_mean_flux(tau_unit, 0.80)          # match the mean flux
+A        = calibrate_mean_flux(tau_unit, 0.696)         # match the mean flux
 flux     = np.exp(-A * tau_unit)                        # panels 3 and 4
 p1d_flux = measure_p1d(delta_flux, length)              # measure and average
 \end{lstlisting}
-Shortened from the original. The default target is 0.80; the figures here use 0.696 so they can be compared with path C.
+Shortened from the original. The default target is 0.696, the same as in path C.
 \end{codebox}
 \subsection{What is still missing}
 Each line is drawn on its own and knows nothing about its surroundings. That rules out two things. We cannot ask how neighbouring lines are related, which future surveys will measure. And we cannot include infall, because the pull on a piece of gas comes from matter on all sides, not only along the line. Both need a volume.

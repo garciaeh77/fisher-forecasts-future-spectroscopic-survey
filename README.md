@@ -41,9 +41,13 @@ Part II adds Jeans smoothing, a 3D FGPA box with linear peculiar velocities and 
 | A_s | 2.1e-9 |
 | b_F | -0.14 |
 | beta_F | 1.4 |
+| Mean flux (1D sightlines and cube) | 0.696 |
 
 `b_F` and `beta_F` are constant. They set the amplitude of P_1D. The shape in
 `n_s` and `A_s` comes from P_CDM.
+
+The mean flux 0.696 is the z = 3 value. Set `target_mean_flux` when you change the
+redshift. Plots 07, 08, 11, 12 and the sightline plots set 0.80 in their own scripts.
 
 ## Alpha-beta-gamma-delta shape
 

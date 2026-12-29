@@ -122,10 +122,11 @@ def convergence(raw, jeans):
             r = run_fgpa_skewers(t, SkewerConfig(n_pixels=n))
             s = (r["k_skm"] > 1.5e-3) & (r["k_skm"] < 0.01)
             y.append(r["p1d_flux_kms"][s].mean())
+        print(lab, dict(zip(ns, np.round(y, 2))))
         ax[0].plot(ns, y, c=c, marker=mk, ms=4, label=lab)
     ax[0].set_xscale("log", base=2)
     ax[0].set_xticks(ns, [str(n) for n in ns])
-    ax[0].set(ylim=(0, 18), xlabel=r"pixels per 200 Mpc/$h$ line", ylabel=r"mean $P_{1D}$ [km/s]")
+    ax[0].set(ylim=(0, 32), xlabel=r"pixels per 200 Mpc/$h$ line", ylabel=r"mean $P_{1D}$ [km/s]")
     ax[0].legend(frameon=False, fontsize=8, loc="lower left")
     for rsd, ls in ((True, "-"), (False, "--")):
         p = {m: np.mean([run_cube(n_los=m, seed=s, apply_rsd=rsd)["p1d_kms"][1:64] for s in (1, 2, 3)], axis=0) for m in (128, 256, 512)}

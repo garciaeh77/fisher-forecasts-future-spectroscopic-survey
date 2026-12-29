@@ -110,7 +110,7 @@ class SkewerConfig:
     length_mpch: float = 200.0
     n_pixels: int = 1024
     n_skewers: int = 256
-    target_mean_flux: float = 0.80
+    target_mean_flux: float = 0.696
     gamma: float = 1.5
     pressure_sigma_pixels: float = 0.0
     thermal_sigma_pixels: float = 0.0
