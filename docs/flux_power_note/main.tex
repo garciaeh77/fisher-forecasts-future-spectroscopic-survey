@@ -1,0 +1,554 @@
+\documentclass[11pt]{article}
+% Compile with pdfLaTeX and BibTeX. Figures are in figures/, references in references.bib.
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,graphicx,xcolor,caption}
+\usepackage[letterpaper,margin=1in,headheight=14pt]{geometry}
+\usepackage{tikz}\usetikzlibrary{arrows.meta}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{fancyhdr,placeins}
+\usepackage[colorlinks,linkcolor=ink,citecolor=ink,urlcolor=ink]{hyperref}
+\definecolor{ink}{HTML}{3C3489}\definecolor{acc}{HTML}{C2491D}\definecolor{gr}{HTML}{1D7A5C}
+\graphicspath{{figures/}}
+\captionsetup{font=small,labelfont=bf}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small Forward model of the Lyman-$\alpha$ forest flux power}\fancyhead[R]{\small H. Garc\'ia Escudero}\fancyfoot[C]{\thepage}
+\renewcommand{\topfraction}{0.9}\renewcommand{\textfraction}{0.08}\renewcommand{\floatpagefraction}{0.8}
+\newcommand{\Poned}{P_{1\mathrm{D}}}
+\newcommand{\Pm}{P_{\mathrm{L}}}
+\newcommand{\skm}{\mathrm{s\,km^{-1}}}
+\newcommand{\kms}{\mathrm{km\,s^{-1}}}
+\newcommand{\hMpc}{h\,\mathrm{Mpc}^{-1}}
+\newcommand{\Mpch}{h^{-1}\,\mathrm{Mpc}}
+\newcommand{\kpch}{h^{-1}\,\mathrm{kpc}}
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\mF}{\langle F\rangle}
+
+\title{\textbf{A forward model for the Lyman-$\alpha$ forest flux power spectrum}}
+\author{Helena Garc\'ia Escudero\\[2pt] {\normalsize University of Southern California, Los Angeles, CA, USA}}
+\date{28 December 2026}
+
+\begin{document}
+\maketitle
+\begin{abstract}
+\noindent
+We present a forward model for the flux power spectrum of the Lyman-$\alpha$ forest, developed as the theoretical input of a Fisher forecast for future spectroscopic surveys.
+Three calculations share one linear matter power spectrum.
+The first is analytic and uses a linear flux bias with redshift-space distortions.
+The second draws Gaussian random sightlines, maps them to a lognormal density, and assigns the optical depth with the fluctuating Gunn--Peterson approximation at fixed mean transmission.
+The third applies the same mapping in a periodic volume and adds linear peculiar velocities and thermal broadening, so that the one-dimensional power $\Poned(k_\parallel)$ and the three-dimensional power $P_F(k,\mu)$ are measured from the same realisation.
+At $z=3$ the sightline and volume calculations agree to within $4\%$ when peculiar velocities are switched off.
+Velocities and thermal broadening raise $\Poned$ by $12\%$ at $k_\parallel=0.01\,\skm$ and make the power anisotropic.
+The analytic and numerical calculations differ in amplitude by a factor of about $3.6$.
+They also differ in their response to the primordial amplitude: at fixed mean transmission a $10\%$ increase in $A_s$ raises $\Poned$ by $3$--$4\%$, compared with $10\%$ at fixed bias.
+A forecast based on fixed bias parameters would therefore overestimate the sensitivity of $\Poned$ to $A_s$.
+We quantify the numerical accuracy of the model and identify the calibration needed before it is used in a forecast.
+\end{abstract}
+
+\section{Introduction}
+Neutral hydrogen in the intergalactic medium absorbs the light of background quasars at the redshifted wavelength of the Lyman-$\alpha$ transition.
+The resulting absorption features, the Lyman-$\alpha$ forest, trace the matter distribution along the line of sight on scales from tens of megaparsecs to well below one megaparsec.
+The forest is therefore sensitive to the amplitude and shape of the matter power spectrum on scales that few other probes reach.
+
+The standard summary statistic is the one-dimensional flux power spectrum $\Poned(k_\parallel)$, measured along individual spectra.
+Surveys with a high density of quasars also constrain the three-dimensional power $P_F(k,\mu)$ through correlations between neighbouring sightlines.
+A forecast for a future survey requires a prediction for both statistics and, above all, for their derivatives with respect to the cosmological parameters.
+
+This note describes such a prediction.
+We consider three models of increasing complexity, illustrated in Figure~\ref{fig:overview}.
+The \emph{analytic model} is fast and differentiable but takes the flux bias as an input.
+The \emph{sightline model} replaces the bias with an explicit, nonlinear relation between density and transmitted flux.
+The \emph{cube model} extends that relation to three dimensions, where peculiar velocities can be computed.
+Comparing them shows which properties of the flux power are robust and which depend on the modelling assumptions.
+
+Section~\ref{sec:conv} sets out the conventions.
+Sections~\ref{sec:matter}--\ref{sec:cube} describe the matter power spectrum and the three models.
+Section~\ref{sec:results} presents the results, Section~\ref{sec:accuracy} examines the numerical accuracy, and Section~\ref{sec:discussion} discusses the limitations and the next steps.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[b/.style={draw=#1,fill=#1!8,rounded corners=2pt,align=center,font=\footnotesize,minimum height=1.25cm,text width=4.3cm},b/.default=gray,a/.style={-{Stealth},gray!70!black}]
+\node[b](m) at (0,0){\textbf{Matter power spectrum}\\ with pressure smoothing\\ Section~\ref{sec:matter}};
+\node[b=gray](A) at (5.4,1.75){\textbf{Analytic model}\\ fixed $b_F$ and $\beta_F$\\ Section~\ref{sec:analytic}};
+\node[b=ink](B) at (5.4,0){\textbf{Sightline model}\\ lognormal density and FGPA\\ Section~\ref{sec:sightlines}};
+\node[b=acc](C) at (5.4,-1.75){\textbf{Cube model}\\ adds velocities, thermal width\\ Section~\ref{sec:cube}};
+\node[b,text width=2.6cm](P) at (10.9,.9){$\Poned(k_\parallel)$};\node[b,text width=2.6cm](Q) at (10.9,-1.75){$P_F(k,\mu)$};
+\draw[a](m.east)--(A.west);\draw[a](m.east)--(B.west);\draw[a](m.east)--(C.west);
+\draw[a](A.east)--(P.west);\draw[a](B.east)--(P.west);\draw[a](C.east)--(P.south west);\draw[a](C.east)--(Q.west);
+\end{tikzpicture}
+\caption{Structure of the calculation. One linear matter power spectrum feeds three models of the flux power. The analytic model also specifies $P_F(k,\mu)$, which it takes as its starting point.}
+\label{fig:overview}
+\end{figure}
+
+\section{Conventions and fiducial cosmology}
+\label{sec:conv}
+We assume a flat $\Lambda$CDM cosmology with massless neutrinos and
+\begin{equation}
+\Omega_m=0.31,\quad \Omega_b=0.049,\quad h=0.67,\quad n_s=0.965,\quad A_s=2.1\times10^{-9}.
+\end{equation}
+Results are given at $z=3$ unless stated otherwise.
+The transmitted flux fraction is $F=e^{-\tau}$, where $\tau$ is the optical depth, and the flux contrast is
+\begin{equation}
+\delta_F=\frac{F}{\mF}-1 .
+\label{eq:deltaF}
+\end{equation}
+For a wavevector $\mathbf k$ with line-of-sight component $k_\parallel$ we write $\mu=k_\parallel/k$.
+Power spectra are normalised such that the variance of a field is $\int\dd^3k\,P(k)/(2\pi)^3$ in three dimensions and $\int\dd k_\parallel\,\Poned(k_\parallel)/(2\pi)$ along a line.
+
+Comoving separations are related to velocities by
+\begin{equation}
+\frac{\dd v}{\dd\chi}=\frac{H(z)}{(1+z)\,h},
+\label{eq:units}
+\end{equation}
+which equals $113\,\kms$ per $\Mpch$ at $z=3$ and $137\,\kms$ per $\Mpch$ at $z=5$.
+Wavenumbers are divided by this factor, and one-dimensional power spectra multiplied by it, to obtain the units of an observed spectrum.
+The interval $10^{-3}<k_\parallel<0.02\,\skm$ corresponds to $0.11<k_\parallel<2.3\,\hMpc$ at $z=3$.
+
+\section{Matter power spectrum}
+\label{sec:matter}
+\subsection{Linear spectrum}
+The linear power spectrum is
+\begin{equation}
+\Pm(k,z)=\frac{8\pi^2}{25}\,\frac{A_s}{\Omega_m^2H_0^4}\left(\frac{k}{k_{\rm p}}\right)^{n_s-1}k\,T^2(k)\,D^2(z),
+\label{eq:pk}
+\end{equation}
+with $H_0$ in units of the speed of light, pivot $k_{\rm p}=0.05\,\mathrm{Mpc}^{-1}$, the transfer function $T(k)$ of Eisenstein and Hu \citep{Eisenstein:1997ik}, and the linear growth factor $D(z)$ normalised to the scale factor in matter domination.
+The spectrum is tabulated once at the fiducial cosmology.
+For other values of $A_s$, $n_s$ or redshift the table is rescaled,
+\begin{equation}
+\Pm(k,z)=\Pm^{\rm fid}(k)\,\frac{A_s}{A_s^{\rm fid}}\left(\frac{k}{k_{\rm p}}\right)^{n_s-n_s^{\rm fid}}\left[\frac{D(z)}{D(z_{\rm fid})}\right]^2 ,
+\label{eq:rescale}
+\end{equation}
+which reproduces the direct evaluation of Eq.~\eqref{eq:pk} to about one part in $10^6$.
+A linear spectrum from a Boltzmann code can be supplied in place of the fitting formula and is rescaled in the same way.
+
+\subsection{Shape deformations}
+Departures from the $\Lambda$CDM shape are described by a four-parameter deformation,
+\begin{equation}
+\Pm(k)\to\Pm(k)\,\exp\!\left(\alpha\ell+\beta\ell^2+\gamma\ell^3+\delta\ell^4\right),\qquad \ell=\ln\frac{k}{1\,\hMpc}.
+\label{eq:deform}
+\end{equation}
+The deformation leaves the power at the pivot unchanged and vanishes when all coefficients are zero (Figure~\ref{fig:matter}, right).
+These coefficients are unrelated to the parameters $\beta$ and $\gamma$ of Section~\ref{sec:sightlines}.
+
+\subsection{Pressure smoothing}
+Gas pressure suppresses density fluctuations below a characteristic length.
+Following Arya et al.\ \citep{Arya:2022uke}, we represent this by
+\begin{equation}
+\Pm(k)\to\Pm(k)\,e^{-2x_J^2k^2},
+\label{eq:jeans}
+\end{equation}
+with a fiducial comoving smoothing length $x_J=100\,\kpch$ (Figure~\ref{fig:matter}, left).
+The smoothed spectrum is used in all three models.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=.95\textwidth]{matter_power.pdf}
+\caption{Left: linear matter power spectrum at $z=3$ for three smoothing lengths. Right: fractional effect of the first three coefficients of the shape deformation in Eq.~\eqref{eq:deform}, varied one at a time.}
+\label{fig:matter}
+\end{figure}
+
+\section{Analytic model}
+\label{sec:analytic}
+On large scales the flux contrast is a linear, biased tracer of the matter density, distorted by coherent infall.
+Its power spectrum takes the Kaiser form \citep{Kaiser:1987qv,McDonald:2001fe}
+\begin{equation}
+P_F(k,\mu)=b_F^2\left(1+\beta_F\mu^2\right)^2\Pm(k).
+\label{eq:kaiser}
+\end{equation}
+The flux bias $b_F$ is negative, because denser regions transmit less light, and $\beta_F$ is the redshift-space distortion parameter.
+We adopt $b_F=-0.14$ and $\beta_F=1.4$ at all redshifts.
+These are rounded values of the measurement from early DESI data, $b_F=-0.134\pm0.009$ and $\beta_F=1.41^{+0.12}_{-0.15}$ \citep{Gordon:2023dua}.
+
+A single spectrum measures only $k_\parallel$.
+Integrating over the transverse components gives
+\begin{equation}
+\Poned(k_\parallel)=\frac{1}{2\pi}\int_{k_\parallel}^{\infty}\dd k\,k\,P_F\!\left(k,\frac{k_\parallel}{k}\right).
+\label{eq:p1d}
+\end{equation}
+Every three-dimensional mode with $k\ge k_\parallel$ contributes, so small-scale power affects $\Poned$ at all $k_\parallel$.
+
+At fixed $b_F$ and $\beta_F$, $\Poned$ is proportional to $A_s$.
+An increase of $0.01$ in $n_s$ raises $\Poned$ by $1.7\%$ at $k_\parallel=10^{-3}\,\skm$ and by $3.8\%$ at $0.02\,\skm$ (Figure~\ref{fig:analytic}, right).
+The redshift dependence shown in the left panel comes only from the growth factor and the unit conversion of Eq.~\eqref{eq:units}, since the bias is held constant.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=.95\textwidth]{analytic.pdf}
+\caption{Analytic model. Left: $\Poned$ at three redshifts with constant bias parameters. Right: response at $z=3$ to a change in $A_s$ and in $n_s$.}
+\label{fig:analytic}
+\end{figure}
+
+\section{Sightline model}
+\label{sec:sightlines}
+\subsection{Gaussian sightlines}
+For an isotropic field, the matter power along a line follows from the same projection as in Eq.~\eqref{eq:p1d},
+\begin{equation}
+P_{1\mathrm D}^{\rm m}(k_\parallel)=\frac1{2\pi}\int_{k_\parallel}^{\infty}\dd q\,q\,\Pm(q).
+\label{eq:project}
+\end{equation}
+This spectrum fully specifies the statistics of a Gaussian density contrast $\delta_G$ along a sightline, so sightlines can be generated without a three-dimensional volume.
+
+Each sightline is periodic, with length $L$ and $N$ pixels, and is a superposition of the modes $k_j=2\pi j/L$ for $0\le j\le N/2$:
+\begin{equation}
+\delta_G(x_n)=\frac1N\Bigl[2\sum_{j=1}^{N/2-1}\mathrm{Re}\bigl(c_j\,e^{2\pi i jn/N}\bigr)+c_{N/2}(-1)^n\Bigr].
+\label{eq:synth}
+\end{equation}
+The coefficients $c_j$ are complex Gaussian random numbers with zero mean and variance
+\begin{equation}
+\bigl\langle|c_j|^2\bigr\rangle=\frac{N^2}{L}\,P_{1\mathrm D}^{\rm m}(k_j),
+\label{eq:variance}
+\end{equation}
+shared equally between the real and imaginary parts.
+The phase of each mode is therefore uniformly distributed, and its amplitude fluctuates from one sightline to the next as it does in independent real sightlines.
+The coefficient at the Nyquist frequency is real and carries the full variance.
+The mode $j=0$ is set to zero, so every sightline has zero mean contrast.
+Distinct sightlines are statistically independent.
+
+\subsection{Density and optical depth}
+A Gaussian contrast can fall below $-1$, which would imply a negative density.
+We therefore apply the lognormal transformation \citep{Coles:1991if,Bi:1996fh}
+\begin{equation}
+\Delta\equiv\frac{\rho}{\bar\rho}=\exp\!\left(\delta_G-\tfrac12\sigma_G^2\right),
+\label{eq:lognormal}
+\end{equation}
+where $\sigma_G^2$ is the variance of $\delta_G$ and its subtraction preserves the mean density.
+The transformation is positive by construction and reproduces the skewness expected of the evolved density field, with extended underdense regions and rare peaks.
+The effect is not small: at the resolution of Table~\ref{tab:variance}, $19\%$ of the pixels have $\delta_G<-1$ at the fiducial smoothing length and $34\%$ without smoothing.
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+$x_J$ [$\kpch$] & $\sigma_G^2$ & Variance of $\Delta$ & Fraction with $\delta_G<-1$ & $A$\\
+\midrule
+0 & 6.1 & 214 & 0.34 & 9.7\\
+50 & 2.0 & 5.8 & 0.24 & 0.79\\
+100 & 1.3 & 2.5 & 0.19 & 0.55\\
+\bottomrule
+\end{tabular}
+\caption{Density statistics of the sightlines and fitted optical-depth amplitude at $z=3$ for three smoothing lengths. The values refer to 2048 sightlines of $40\,\Mpch$ with 1024 pixels.}
+\label{tab:variance}
+\end{table}
+
+In photoionisation equilibrium the neutral hydrogen density is proportional to $\Delta^2\,\alpha(T)/\Gamma$, where $\alpha\propto T^{-0.7}$ is the recombination coefficient and $\Gamma$ the photoionisation rate.
+With the temperature--density relation $T=T_0\Delta^{\gamma-1}$ this gives the fluctuating Gunn--Peterson approximation (FGPA) \citep{Gunn:1965hd,Hui:1997dp},
+\begin{equation}
+\tau=A\,\Delta^\beta,\qquad \beta=2-0.7(\gamma-1).
+\label{eq:fgpa}
+\end{equation}
+We adopt $\gamma=1.5$, for which $\beta=1.65$.
+
+The amplitude $A$ depends on the ionising background, the gas temperature and the mean baryon density, none of which is predicted here.
+It is determined by requiring that the mean transmission of the full ensemble match a target value,
+\begin{equation}
+\bigl\langle e^{-A\Delta^\beta}\bigr\rangle=\mF .
+\label{eq:meanflux}
+\end{equation}
+The left-hand side decreases monotonically with $A$, so the solution is unique.
+At $z=3$ we use $\mF=0.696$, which follows from the measured effective optical depth $\tau_{\rm eff}=0.0023\,(1+z)^{3.65}$ \citep{Kim:2007rr}.
+Figure~\ref{fig:stages} follows one sightline through these steps.
+The gently varying Gaussian field becomes a spectrum of narrow absorption features separated by nearly transparent regions.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=.76\textwidth]{sightline_stages.pdf}
+\caption{One sightline of the ensemble. From top to bottom: Gaussian contrast, density in units of the mean, optical depth, and transmitted flux. The dotted line marks $\tau=1$. The shaded peak has $\delta_G=2.9$, which corresponds to $\Delta=9.6$ and $\tau=23$, and is fully absorbed.}
+\label{fig:stages}
+\end{figure}
+
+\subsection{Flux power spectrum}
+The one-dimensional flux power is the ensemble average of the squared Fourier amplitudes of $\delta_F$,
+\begin{equation}
+\Poned(k_j)=\frac{L}{N^2}\,\bigl\langle|\tilde\delta_F(k_j)|^2\bigr\rangle,
+\label{eq:estimator}
+\end{equation}
+where $\tilde\delta_F$ is the unnormalised discrete transform.
+This normalisation is the inverse of Eq.~\eqref{eq:variance}, so a Gaussian field drawn from a given spectrum returns that spectrum.
+The fiducial ensemble contains 256 sightlines of length $200\,\Mpch$ with 1024 pixels, and yields $A=0.571$.
+Its longest mode is $0.03\,\hMpc$ and its pixel size is $22\,\kms$.
+
+\section{Cube model}
+\label{sec:cube}
+Independent sightlines cannot include peculiar velocities, which depend on the matter distribution in all directions, and they carry no information about transverse correlations.
+Both require a three-dimensional realisation.
+We use a periodic cube of side $L=40\,\Mpch$ with $N^3=128^3$ cells.
+One axis is the line of sight, and each of the $128^2=16\,384$ columns of cells along it is a sightline.
+
+\subsection{Density field}
+The Gaussian contrast is generated directly from the three-dimensional spectrum.
+Its Fourier coefficients satisfy
+\begin{equation}
+\bigl\langle|\tilde\delta_G(\mathbf k)|^2\bigr\rangle=\frac{N^6}{L^3}\,\Pm(k),\qquad \tilde\delta_G(-\mathbf k)=\tilde\delta_G^*(\mathbf k),
+\label{eq:box}
+\end{equation}
+where the second condition ensures that the field is real.
+In the fiducial realisations the amplitude of each mode is fixed to its expected value and only the phase is random, as in the initial conditions of Arinyo-i-Prats et al.\ \citep{Arinyo-i-Prats:2015vqa}.
+This choice removes the scatter in the input spectrum and is well suited to computing derivatives, but it also suppresses the sample variance.
+Realisations intended for a covariance estimate must use random amplitudes.
+The density and the unnormalised optical depth follow from Eqs.~\eqref{eq:lognormal} and~\eqref{eq:fgpa}, applied to every cell.
+
+\subsection{Peculiar velocities}
+Gas flows towards overdense regions, and the associated Doppler shift displaces its absorption along the line of sight.
+In linear theory the continuity equation gives a comoving displacement
+\begin{equation}
+\psi_\parallel(\mathbf k)=i f\,\frac{k_\parallel}{k^2}\,\delta_G(\mathbf k),\qquad f=\frac{\dd\ln D}{\dd\ln a},
+\label{eq:disp}
+\end{equation}
+with $f=0.98$ at $z=3$.
+Its root-mean-square value is $0.98\,\Mpch$, or $111\,\kms$.
+The optical depth of each cell is moved by $\psi_\parallel$ and divided linearly between the two nearest cells, which conserves the total optical depth along each sightline.
+The displacement is applied to $\tau$ rather than to $F$, because the contributions of overlapping gas add in optical depth.
+
+\subsection{Thermal broadening and normalisation}
+Thermal motions are represented by a Gaussian smoothing of $\tau$ along the line of sight with a width of $10\,\kms$.
+The amplitude $A$ is then determined from Eq.~\eqref{eq:meanflux} for the whole cube.
+It is evaluated last, because both the displacement and the smoothing change the mean transmission.
+The result is $A=0.57$ with the gas at rest and $A=0.91$ for the full model.
+Figure~\ref{fig:slices} shows a slice of the cube before and after these steps.
+Infall concentrates the absorption into features that are narrow along the line of sight and extended across it.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{cube_slices.pdf}
+\caption{A slice through one realisation of the cube. Left: density. Middle: transmitted flux with the gas at rest. Right: transmitted flux with peculiar velocities and thermal broadening. The line of sight is horizontal, and the dashed line marks one sightline.}
+\label{fig:slices}
+\end{figure}
+
+\subsection{Power spectra}
+The one-dimensional power is obtained by applying Eq.~\eqref{eq:estimator} to all $16\,384$ sightlines.
+The three-dimensional power of each mode is
+\begin{equation}
+\hat P_F(\mathbf k)=\frac{L^3}{N^6}\,|\tilde\delta_F(\mathbf k)|^2 ,
+\label{eq:estimator3d}
+\end{equation}
+which is averaged in nine logarithmic bins in $k$ and four linear bins in $\mu$.
+Both statistics therefore come from the same realisation and share all modelling assumptions.
+As a test of the estimator, a field constructed to satisfy Eq.~\eqref{eq:kaiser} exactly is recovered mode by mode with a largest fractional error of $10^{-13}$.
+
+\section{Results}
+\label{sec:results}
+\subsection{One-dimensional power}
+Figure~\ref{fig:comparison} compares $\Poned$ in the three models.
+With the gas at rest, the cube and sightline models agree to $1$--$4\%$ over $0.005<k_\parallel<0.03\,\skm$.
+The two realise the random field differently, one along independent lines after projection and the other directly in three dimensions, so this agreement is a test of the projection, of the normalisation and of the flux mapping in both.
+
+Peculiar velocities and thermal broadening raise $\Poned$ by $4\%$ at $0.005\,\skm$, $12\%$ at $0.01\,\skm$ and $27\%$ at $0.02\,\skm$.
+
+The analytic model lies below the full cube model by a factor of about $3.6$, nearly independent of scale.
+The difference reflects the way each model is normalised.
+The analytic amplitude is set by a bias measured at $z\simeq2.4$, whereas the numerical amplitude follows from the lognormal density and the mean transmission at $z=3$.
+The relation of Arinyo-i-Prats et al.\ gives $b_F=-0.20$ for our mean transmission, which would raise the analytic prediction by a factor of $2$.
+The remaining difference may come from the lognormal approximation, from the linear bias model, or from both, and cannot be resolved without an independent calibration.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=.66\textwidth]{comparison.pdf}
+\caption{One-dimensional flux power at $z=3$. All models use the same smoothed matter power spectrum. The sightline and cube models use $\mF=0.696$. The sightline result averages 4096 sightlines and the cube results average eight realisations.}
+\label{fig:comparison}
+\end{figure}
+
+\subsection{Three-dimensional power}
+Figure~\ref{fig:aniso} isolates the dependence on direction.
+With the gas at rest the power is isotropic, as required.
+With velocities, the power at $\mu>0.75$ exceeds that at $\mu<0.25$ by a factor of $1.7$--$2.0$ for $k\gtrsim0.5\,\hMpc$.
+The analytic model with $\beta_F=1.4$ gives a factor of about $4$ for the same bins.
+The anisotropy of the cube is not imposed: it arises only from the displacement along the line of sight.
+
+Figure~\ref{fig:pf} compares the cube with the analytic model and with the fitting formula of Arinyo-i-Prats et al.\ \citep{Arinyo-i-Prats:2015vqa}, which was calibrated on hydrodynamic simulations (Appendix~\ref{app:arinyo}).
+Transverse to the line of sight, the cube exceeds the fitting formula by a factor that falls from about $2.3$ at $k=0.3\,\hMpc$ to $1.1$ at $7\,\hMpc$.
+Along the line of sight, the ratio is $1.2$--$1.3$ up to $k\simeq1\,\hMpc$ and rises to $2.7$ at $7\,\hMpc$.
+The excess at small scales is expected, because linear velocities do not include the random motions that suppress power along the line of sight.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=.9\textwidth]{anisotropy.pdf}
+\caption{Flux power in four bins of $\mu$, relative to their mean, with the gas at rest (left) and with peculiar velocities (right). Six realisations are averaged. The scatter at low $k$ reflects the small number of modes in the volume.}
+\label{fig:aniso}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=.95\textwidth]{pf_kmu.pdf}
+\caption{Three-dimensional flux power at $z=3$ transverse to the line of sight (left) and along it (right). The cube result averages six realisations. The dotted curve is the fitting formula of Arinyo-i-Prats et al.\ evaluated on our linear power spectrum.}
+\label{fig:pf}
+\end{figure}
+
+\subsection{Response to cosmological parameters}
+\label{sec:response}
+A Fisher forecast depends on derivatives rather than on the absolute amplitude.
+Table~\ref{tab:response} and Figure~\ref{fig:response} compare the responses of the analytic and cube models.
+The cube responses are computed with identical random phases on both sides of each derivative.
+Their scatter among six realisations is below $0.01$ for $A_s$ and $0.02$ for $n_s$.
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & \multicolumn{4}{c}{$k_\parallel$ range [$\skm$]}\\
+\cmidrule(l){2-5}
+Response & $0.001$--$0.005$ & $0.005$--$0.01$ & $0.01$--$0.02$ & $0.02$--$0.05$\\
+\midrule
+$\partial\ln\Poned/\partial\ln A_s$, analytic & 1.00 & 1.00 & 1.00 & 1.00\\
+$\partial\ln\Poned/\partial\ln A_s$, cube & 0.30 & 0.32 & 0.36 & 0.41\\
+$\partial\ln\Poned/\partial n_s$, analytic & 2.2 & 3.0 & 3.5 & 4.1\\
+$\partial\ln\Poned/\partial n_s$, cube & 0.2 & 0.9 & 1.4 & 2.0\\
+$\partial\ln\Poned/\partial\mF$, cube & $-6.0$ & $-5.7$ & $-5.2$ & $-4.4$\\
+\bottomrule
+\end{tabular}
+\caption{Logarithmic responses of $\Poned$ at $z=3$. The analytic model is evaluated at fixed $b_F$ and $\beta_F$. The cosmological responses of the cube are evaluated at fixed $\mF$.}
+\label{tab:response}
+\end{table}
+
+The response to $A_s$ in the cube is about one third of the analytic value.
+Two effects are responsible.
+First, stronger density fluctuations open more transparent regions, so $A$ must increase to preserve the mean transmission: a $10\%$ increase in $A_s$ requires $A$ to rise from $0.91$ to $1.03$.
+Second, the flux is bounded.
+Saturated absorption cannot deepen further, and transparent regions cannot become more transparent.
+In the language of the analytic model, the magnitude of $b_F$ decreases as the matter power increases, so the bias cannot be held fixed when $A_s$ is varied.
+
+This has a direct consequence for the forecast.
+Derivatives taken from the analytic model at fixed bias would underestimate the uncertainty on $A_s$ by a factor of about three when $A_s$ is the only free parameter.
+Either the derivatives must come from a model that preserves the mean transmission, or $b_F$ and $\beta_F$ must be marginalised.
+In the second case $\Poned$ alone cannot separate $A_s$ from $b_F$, and external priors or $P_F(k,\mu)$ are needed.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=.95\textwidth]{response.pdf}
+\caption{Change in $\Poned$ at $z=3$ for an increase of $10\%$ in $A_s$ (left) and of $0.02$ in $n_s$ (right). The cube result averages six realisations.}
+\label{fig:response}
+\end{figure}
+
+\subsection{Astrophysical parameters}
+Figure~\ref{fig:nuisance} shows the effect of the parameters that describe the gas.
+Increasing the smoothing length raises $\Poned$ on large scales and lowers it on small scales, with a crossing near $0.008\,\skm$.
+The large-scale increase is indirect: a smoother density field requires a different $A$ at fixed mean transmission, which changes the whole spectrum.
+Doubling the thermal width to $20\,\kms$ raises the large-scale power by about $13$--$15\%$, for the same reason, while removing the thermal width entirely changes $\Poned$ by less than $1\%$ at the present resolution.
+
+The mean transmission has the largest effect.
+A decrease of only $0.005$ in $\mF$, less than $1\%$ of its value, raises the large-scale power by $3\%$, as much as a $10\%$ increase in $A_s$.
+The scale dependence of the two responses differs, but an accurate external constraint on $\mF$ remains essential.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{nuisance.pdf}
+\caption{$\Poned$ in the cube model relative to the fiducial case, for changes in the smoothing length (left), the thermal width (middle) and the mean transmission (right). Six realisations are averaged with identical phases.}
+\label{fig:nuisance}
+\end{figure}
+
+\subsection{\texorpdfstring{Extension to $z=5$}{Extension to z=5}}
+Figure~\ref{fig:z5} shows $\Poned$ at $z=5$ up to $k_\parallel=0.2\,\skm$.
+The mean transmission is taken from the fit $\tau_{\rm eff}=0.0018\,(1+z)^{3.92}$ \citep{Faucher-Giguere:2007ab}, which gives $\mF=0.132$.
+The fit was obtained at $2\le z\le4.2$, so this value is an extrapolation.
+The sightline model exceeds the analytic model by a factor of about $70$--$90$ at $k_\parallel\lesssim0.01\,\skm$.
+The forest is strongly absorbed at this redshift, and a bias measured near $z\simeq2.4$ does not apply.
+Analytic predictions at high redshift therefore require a redshift-dependent bias.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=.6\textwidth]{z5.pdf}
+\caption{One-dimensional flux power at $z=5$ in the sightline model (solid) and the analytic model with constant bias (dashed), for two smoothing lengths. The sightline result uses 1024 sightlines of $100\,\Mpch$ with 2048 pixels.}
+\label{fig:z5}
+\end{figure}
+
+\section{Numerical accuracy}
+\label{sec:accuracy}
+\paragraph{Sampling noise.}
+The scatter of the sightline model decreases with the number of sightlines $n$ as $n^{-1/2}$.
+Averaged over the modes in $10^{-3}<k_\parallel<0.02\,\skm$, the fractional scatter per mode is $12\%$ for 64 sightlines, $6.1\%$ for 256 and $2.9\%$ for 1024.
+The offset from the analytic model is unaffected by the number of sightlines and is not a sampling effect.
+
+\paragraph{Pixel size.}
+With pressure smoothing the sightline model is converged: the mean $\Poned$ over $0.0015<k_\parallel<0.01\,\skm$ varies by $2\%$ between 512 and 4096 pixels per $200\,\Mpch$ (Figure~\ref{fig:convergence}, left).
+Without smoothing it falls by nearly a factor of two over the same range and does not converge, because finer pixels continue to resolve additional small-scale structure.
+A finite smoothing length is therefore a requirement of the model.
+
+\paragraph{Line-of-sight resolution of the cube.}
+The fiducial cell size of $35\,\kms$ exceeds the thermal width.
+Figure~\ref{fig:convergence} (right) compares cubes with finer sampling along the line of sight.
+With the gas at rest, 256 and 512 cells agree.
+With velocities they agree to a few per cent up to $0.02\,\skm$, but differ by $8\%$ at $0.05\,\skm$ and by $20\%$ at $0.08\,\skm$, probably because the displacement step spreads each cell over two neighbours.
+The fiducial cube agrees with the finest sampling to about $10\%$ up to $0.03\,\skm$.
+We therefore regard the cube model as reliable up to $k_\parallel\simeq0.02\,\skm$.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{convergence.pdf}
+\caption{Numerical convergence at $z=3$. Left: mean $\Poned$ of the sightline model over $0.0015$--$0.01\,\skm$ as a function of the number of pixels. Right: $\Poned$ of the cube model relative to a cube with 512 cells along the line of sight, averaged over three realisations.}
+\label{fig:convergence}
+\end{figure}
+
+\section{Discussion}
+\label{sec:discussion}
+\subsection{Limitations}
+The lognormal transformation is an approximation to the evolved density field.
+Lognormal models have been compared with hydrodynamic simulations by Arya et al.\ \citep{Arya:2022uke}, who later introduced an additional parameter to improve the agreement of the flux distribution at $2\le z\le2.7$ \citep{Arya:2023fal}.
+The relation $\tau\propto\Delta^\beta$ is itself known to fail in strong overdensities and in gas affected by galactic feedback \citep{Kooistra:2022hzw}.
+
+The velocities are linear and are derived from the Gaussian field, so nonlinear infall and random motions are absent.
+The thermal width is a single number, although in reality it depends on density through the temperature--density relation.
+The volume of the cube limits the number of modes on the largest scales.
+Finally, the mean transmission is an input rather than a prediction.
+
+For these reasons the absolute amplitude of the numerical models should not yet be regarded as a prediction for the observed forest.
+The agreement between the sightline and cube models validates their implementation but not the approximations they share.
+
+\subsection{Next steps}
+The following steps are needed before the model is used in a forecast.
+\begin{enumerate}
+\item \textbf{Calibration against hydrodynamic simulations.} The PRIYA suite \citep{Bird:2023evb} is a natural reference. A comparison at matched cosmology, redshift and mean transmission should begin with the optical depth, which separates errors in the density mapping from errors in the flux power, and should determine which of the present amplitudes is closer to the simulations.
+\item \textbf{Derivatives at fixed mean transmission.} The responses of Section~\ref{sec:response} should be verified against the same simulations, and $\mF$, $\gamma$, $x_J$ and the thermal width included as nuisance parameters.
+\item \textbf{Improved velocities and resolution.} The displacement step must converge beyond $0.02\,\skm$, and the thermal width should follow the local density.
+\item \textbf{Survey modelling.} The covariance, instrumental noise and resolution, and the cross-power with a discrete tracer remain to be added in order to construct the Fisher matrix. The covariance of lognormal sightlines has been studied by Arya et al.\ \citep{Arya:2023ipe}.
+\end{enumerate}
+
+\section{Summary}
+We have constructed three related models of the Lyman-$\alpha$ forest flux power spectrum from a common linear matter power spectrum.
+Our main conclusions are as follows.
+\begin{itemize}
+\item The sightline and cube models agree to $1$--$4\%$ in the absence of peculiar velocities, which validates the numerical implementation.
+\item Peculiar velocities and thermal broadening raise $\Poned$ by $4$--$27\%$ over $0.005$--$0.02\,\skm$ and produce an anisotropic $P_F(k,\mu)$.
+\item The analytic model with constant bias underestimates the numerical amplitude by a factor of about $3.6$ at $z=3$. A calibration against simulations is required to establish the correct normalisation.
+\item At fixed mean transmission the response of $\Poned$ to $A_s$ is about one third of its value at fixed bias. The treatment of the bias and of the mean transmission is therefore the most important modelling choice for a forecast of $A_s$.
+\end{itemize}
+
+\appendix
+\section{Fitting formula used for comparison}
+\label{app:arinyo}
+The formula of Arinyo-i-Prats et al.\ \citep{Arinyo-i-Prats:2015vqa} is
+\begin{equation}
+P_F(k,\mu)=b^2\left(1+\beta\mu^2\right)^2\Pm(k)\,\exp\!\left\{q_1\Delta_{\rm L}^2(k)\left[1-\left(\frac{k}{k_v}\right)^{a_v}\mu^{b_v}\right]-\left(\frac{k}{k_p}\right)^2\right\},
+\end{equation}
+with $\Delta_{\rm L}^2(k)=k^3\Pm(k)/2\pi^2$.
+We use the published parameters of their fiducial simulation at $z=3$: $q_1=0.648$, $k_p=13.1\,\hMpc$, $k_v^{a_v}=1.007$, $a_v=0.627$, $b_v=1.66$ and $\beta=1.205$.
+The bias follows from $b=0.5546\,\ln\mF=-0.201$.
+The linear spectrum is that of Eq.~\eqref{eq:pk} without the smoothing of Eq.~\eqref{eq:jeans}, because the formula contains its own pressure term.
+The cosmology and thermal history of their simulation differ from ours, so the comparison is indicative.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+Quantity & Sightline model & Cube model & Origin\\
+\midrule
+Length $L$ & $200\,\Mpch$ & $40\,\Mpch$ & numerical\\
+Pixels or cells & 1024 & $128^3$ & numerical\\
+Pixel size & $22\,\kms$ & $35\,\kms$ & numerical\\
+Sightlines & 256 & $16\,384$ & numerical\\
+Smoothing length $x_J$ & $100\,\kpch$ & $100\,\kpch$ & chosen, varied\\
+Temperature--density index $\gamma$ & 1.5 & 1.5 & assumed\\
+Mean transmission $\mF$ & 0.696 & 0.696 & measurement \citep{Kim:2007rr}\\
+Growth rate $f$ & --- & 0.98 & derived\\
+Thermal width & --- & $10\,\kms$ & chosen, varied\\
+Amplitude $A$ & 0.571 & 0.914 & solved\\
+\bottomrule
+\end{tabular}
+\caption{Fiducial settings of the numerical models at $z=3$.}
+\label{tab:settings}
+\end{table}
+
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+\end{document}

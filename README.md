@@ -20,6 +20,8 @@ python make_checks.py
 python -m pytest -q
 ```
 
+`docs/flux_power_note/flux_power_note.pdf` describes the full model, the results and the limitations in one document. The LaTeX source is in the same folder.
+
 New to the Lyman-alpha forest? Start with `docs/pipeline_explained.pdf`, which explains what each step means, with diagrams.
 
 `docs/pipeline_guide.pdf` explains the whole pipeline line by line, with diagrams and links to the code. Its figures come from `docs/make_pipeline_guide_figures.py`.
